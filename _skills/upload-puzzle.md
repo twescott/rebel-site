@@ -1,12 +1,16 @@
 # Upload Puzzle to rebel-the-dog.com
 
-Publishes a puzzle HTML file to the rebel-site GitHub repo and records its words, clues, and metadata in puzzle_clues.db.
+Publishes a puzzle HTML file to the rebel-site GitHub repo and records its words, clues, and metadata in growlerz.db (the puzzle database in the xword-db repo).
 
 ## Paths
-- **puzzle_clues.db:** `C:/users/tiwescot/PersonalAI/puzzle_clues.db`
-- **GitHub repo:** `twescott/rebel-site` (private)
-- **GitHub token:** in `C:/users/tiwescot/PersonalAI/config.local.json` (key: `github.token`)
+- **xword-db repo (scripts and DBs):** `~/Projects/xword-db`. Run node from there; it provides `better-sqlite3` (`npm install` once if `node_modules/` is missing).
+- **Puzzle DB:** `~/Projects/xword-db/growlerz.db` (formerly `puzzle_clues.db`, which no longer exists)
+- **rebel-site local clone:** `~/Projects/rebel-site`
+- **GitHub repo:** `twescott/rebel-site` (public)
+- **GitHub token:** never stored in a file. Get it from the gh CLI login via `~/Projects/xword-db/github-token.js` (`gh auth token --user twescott`; `GITHUB_TOKEN` env var overrides).
 - **Puzzles directory in repo:** `puzzles/`
+
+Node does not expand `~`; in scripts build paths with `path.join(os.homedir(), 'Projects/...')`.
 
 ## Schema reference
 
@@ -59,7 +63,10 @@ Always ask the user to supply — never invent:
 
 ```js
 const fs    = require('fs');
-const token = require('C:/users/tiwescot/PersonalAI/config.local.json').github.token;
+const os    = require('os');
+const path  = require('path');
+const XWORD = path.join(os.homedir(), 'Projects/xword-db');
+const token = require(path.join(XWORD, 'github-token.js'))();
 const content = fs.readFileSync('<path-to-html-file>').toString('base64');
 
 // Check if file already exists (need its SHA to update):
@@ -75,11 +82,13 @@ const body = JSON.stringify({
 // Header: Authorization: token <token>
 ```
 
-### 3. Record in puzzle_clues.db
+### 3. Record in growlerz.db
 
 ```js
+const os = require('os');
+const path = require('path');
 const Database = require('better-sqlite3');
-const db = new Database('C:/users/tiwescot/PersonalAI/puzzle_clues.db');
+const db = new Database(path.join(os.homedir(), 'Projects/xword-db/growlerz.db'));
 db.pragma('foreign_keys = ON');
 
 const insClue   = db.prepare('INSERT OR IGNORE INTO clues (word, clue, difficulty) VALUES (?,?,?)');
@@ -123,9 +132,10 @@ Include this in every puzzle page footer:
 Puzzles are authored in CrosswordCompiler (.ccw files on OneDrive).
 - The internal puzzle title (inside the .ccw) is the canonical title — never assume the filename matches.
 - **Export as `.ipuz`** (not .puz). iPuz preserves cell shading; .puz does not. Remind the user if they offer a .puz or other format.
-- Use the existing `parse-ipuz.js` parser at `C:/Users/tiwescot/PersonalAI/parse-ipuz.js`.
-- Generate the HTML with `generate-crossword.js` at `C:/Users/tiwescot/PersonalAI/generate-crossword.js`.
-  - Pipe: `node parse-ipuz.js <path>.ipuz > puz-output.json && node generate-crossword.js > puzzles/<filename>.html`
+- Use the existing `parse-ipuz.js` parser at `~/Projects/xword-db/parse-ipuz.js`.
+- Generate the HTML with `generate-crossword.js` at `~/Projects/xword-db/generate-crossword.js`.
+  - Pipe (run in `~/Projects/xword-db`): `node parse-ipuz.js <path>.ipuz > puz-output.json && node generate-crossword.js`
+  - Check where the generator writes its output before relying on it: as of the Ubuntu move it still had a hardcoded Windows output path (being fixed in xword-db). The page belongs in `~/Projects/rebel-site/puzzles/<filename>.html`.
 
 ## Crossword page design
 These are the locked-in formatting decisions for all crossword puzzle pages:
@@ -140,4 +150,4 @@ These are the locked-in formatting decisions for all crossword puzzle pages:
 
 ## Notes
 - NEVER invent puzzle names, clue text, themes, or difficulty ratings — always ask the user.
-- `puzzle_clues.db` is tracked in the `xword-db` GitHub repo. Commit and push it after updates.
+- `growlerz.db` is tracked in the `xword-db` GitHub repo. Commit and push it after updates.

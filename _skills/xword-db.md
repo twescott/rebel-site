@@ -1,15 +1,19 @@
-Query the crossword word database at C:\Users\tiwescot\PersonalAI\words.db.
+Query the crossword word database at `~/Projects/xword-db/words.db` (the xword-db repo).
+
+`words.db` is not tracked in git; the repo stores it split under `db_split/`. If it is missing, rebuild it first: `cd ~/Projects/xword-db && node merge_db.js`.
 
 ## Database access
 
 Always use `better-sqlite3` via node. Never use the sqlite3 CLI. Example pattern:
 
 ```js
+const os = require('os');
+const path = require('path');
 const Database = require('better-sqlite3');
-const db = new Database('C:/Users/tiwescot/PersonalAI/words.db', { readonly: true });
+const db = new Database(path.join(os.homedir(), 'Projects/xword-db/words.db'), { readonly: true });
 ```
 
-Run queries from any working directory by using the full path to the DB.
+Run queries from `~/Projects/xword-db` (its `package.json` provides `better-sqlite3`; run `npm install` there once if `node_modules/` is missing), using the full path to the DB. Node does not expand `~`, so build the path with `os.homedir()` as above.
 
 ## Schema
 
