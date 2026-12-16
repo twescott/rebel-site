@@ -14,26 +14,56 @@ Node does not expand `~`; in scripts build paths with `path.join(os.homedir(), '
 
 ## Schema reference
 
+Matches the live `growlerz.db` schema (checked 2026-12-15). Columns this skill does not write are listed so nothing surprises you; they are filled by later tagging passes.
+
 ```sql
 -- One row per (word, clue) pair.
 -- A word can have MULTIPLE rows — one per distinct clue, each with its own difficulty.
 -- difficulty is REQUIRED whenever clue is non-empty. NULL only when clue=''.
+--   Values: 'easy' | 'medium' | 'hard'. The DB has NO CHECK constraint on difficulty — this skill enforces it.
+-- source: always 'growlerz' for puzzles published here.
+-- wordplay_type: every crossword clue needs one (CHECK below); set by the clue-tagging pass if not known at upload.
 -- Examples for the word DREAM:
 --   ('DREAM', 'What you do at night',             'easy')
 --   ('DREAM', 'Martin Luther King speech subject', 'hard')
 --   ('DREAM', '',                                  NULL )  ← find-it: no clue, no difficulty
-clues (id, word TEXT, clue TEXT DEFAULT '', difficulty TEXT nullable CHECK('easy'|'medium'|'hard'), notes, created_at)
+clues (id INTEGER PK AUTOINCREMENT, word TEXT NOT NULL, clue TEXT NOT NULL DEFAULT '',
+       wordplay_type TEXT nullable CHECK IN ('Straight','Wordplay','Hybrid','Fill-in-the-blank','Expression'),
+       notes, source TEXT, dow TEXT, created_at,
+       canonical_word, xref_context, domain, age_tier, difficulty TEXT nullable)
 UNIQUE(word, clue)
 
 -- One row per puzzle.
--- published_at=NULL means draft. Set to unix timestamp when publishing.
-puzzles (id, name TEXT UNIQUE, type TEXT, theme TEXT, published_at INTEGER nullable, created_at)
+-- published_at=NULL means draft. When publishing, set it to 7 PM Pacific on the Wednesday trivia night
+--   (stored as 02:00 UTC Thursday; all puzzles in the same week share the value),
+--   e.g. week played 4/1/2026 → new Date('2026-04-02T02:00:00Z').getTime()/1000
+-- week: integer week number; all puzzles in the same week share it.
+-- url: https://rebel-the-dog.com/puzzles/YYYY-MM-DD/<type>-MMDDYYYY.html for web puzzles; NULL for printables.
+puzzles (id INTEGER PK AUTOINCREMENT, name TEXT NOT NULL UNIQUE, type TEXT NOT NULL, theme TEXT,
+         published_at INTEGER nullable, created_at INTEGER NOT NULL DEFAULT now,
+         week INTEGER nullable, url TEXT nullable, diversity_vetted_at INTEGER nullable,
+         feedback_liked INTEGER nullable, feedback_disliked INTEGER nullable, diversity_locked_at INTEGER nullable)
 
 -- Links a clue to a puzzle. is_theme=1 if the word/clue is part of the theme.
 -- A word with multiple clues can have multiple puzzle_entries rows in the same puzzle.
-puzzle_entries (id, puzzle_id → puzzles.id, clue_id → clues.id, is_theme INTEGER DEFAULT 0)
+-- number/dir: crossword grid position (dir 'A' = across, 'D' = down); NULL for other types.
+-- is_decoy: 1 for decoy rows in printables (quote-contrary, matchmaking, ...); 0 otherwise.
+puzzle_entries (id INTEGER PK AUTOINCREMENT, puzzle_id NOT NULL → puzzles.id, clue_id NOT NULL → clues.id,
+                is_theme INTEGER NOT NULL DEFAULT 0, number INTEGER nullable, dir TEXT nullable,
+                is_decoy INTEGER NOT NULL DEFAULT 0)
 UNIQUE(puzzle_id, clue_id)
+
+-- Free-form puzzle tags: the trivia-night date ('4/8/2026'), 'calendar:exact', 'calendar:approximate', ...
+puzzle_tags (id INTEGER PK AUTOINCREMENT, puzzle_id NOT NULL → puzzles.id, tag TEXT NOT NULL)
+UNIQUE(puzzle_id, tag)
+
+-- Also in growlerz.db, not written by this skill:
+--   clue_tags (clue_id → clues.id, tag; UNIQUE(clue_id, tag))
+--   clue_subjects (clue_id → clues.id, subject_entity_id → subjects.db entities, is_primary, share)
+--   clue_secondary_domains (clue_id → clues.id, domain)
 ```
+
+Insert order matters because foreign keys are on: `puzzles` first, then `clues`, then `puzzle_entries`, then `puzzle_tags`.
 
 **Cross-reference with words.db:** join on `clues.word = words.word` (both plain TEXT).
 
@@ -53,9 +83,10 @@ UNIQUE(puzzle_id, clue_id)
 
 ### 1. Gather metadata from the user
 Always ask the user to supply — never invent:
-- Puzzle name (e.g. "Find It! #1")
+- Puzzle name (e.g. "Find It! 4/1/2026" for a Find It, the crossword's title for a crossword)
 - Puzzle type
 - Theme (what is the puzzle about?)
+- Trivia-night date and week number
 - For each word: ALL clue texts with their difficulty (easy/medium/hard), and whether the word is a theme word
 - Whether to publish now or keep as draft
 
@@ -91,22 +122,29 @@ const Database = require('better-sqlite3');
 const db = new Database(path.join(os.homedir(), 'Projects/xword-db/growlerz.db'));
 db.pragma('foreign_keys = ON');
 
-const insClue   = db.prepare('INSERT OR IGNORE INTO clues (word, clue, difficulty) VALUES (?,?,?)');
+// An existing (word, clue) row is reused as-is (INSERT OR IGNORE); its difficulty is not overwritten.
+const insClue   = db.prepare("INSERT OR IGNORE INTO clues (word, clue, difficulty, source) VALUES (?,?,?,'growlerz')");
 const getClue   = db.prepare('SELECT id FROM clues WHERE word=? AND clue=?');
-const insPuzzle = db.prepare('INSERT OR IGNORE INTO puzzles (name, type, theme, published_at) VALUES (?,?,?,?)');
+const insPuzzle = db.prepare('INSERT OR IGNORE INTO puzzles (name, type, theme, published_at, week, url) VALUES (?,?,?,?,?,?)');
 const getPuzzle = db.prepare('SELECT id FROM puzzles WHERE name=?');
-const insEntry  = db.prepare('INSERT OR IGNORE INTO puzzle_entries (puzzle_id, clue_id, is_theme) VALUES (?,?,?)');
+const insEntry  = db.prepare('INSERT OR IGNORE INTO puzzle_entries (puzzle_id, clue_id, is_theme, number, dir, is_decoy) VALUES (?,?,?,?,?,?)');
+const insTag    = db.prepare('INSERT OR IGNORE INTO puzzle_tags (puzzle_id, tag) VALUES (?,?)');
 
 db.transaction(() => {
-  // Insert puzzle record
-  insPuzzle.run(puzzleName, puzzleType, theme, publishedAt ?? null);
+  // Insert puzzle record first (puzzle_entries and puzzle_tags reference it)
+  // url: https://rebel-the-dog.com/puzzles/YYYY-MM-DD/<type>-MMDDYYYY.html for web puzzles; null for printables
+  insPuzzle.run(puzzleName, puzzleType, theme, publishedAt ?? null, week ?? null, url ?? null);
   const puzzleId = getPuzzle.get(puzzleName).id;
 
-  for (const { word, clue, difficulty, isTheme } of entries) {
+  // number/dir: crossword grid position (dir 'A' or 'D'); omit for other types
+  for (const { word, clue, difficulty, isTheme, number, dir, isDecoy } of entries) {
     insClue.run(word.toUpperCase(), clue ?? '', difficulty ?? null);
     const clueId = getClue.get(word.toUpperCase(), clue ?? '').id;
-    insEntry.run(puzzleId, clueId, isTheme ? 1 : 0);
+    insEntry.run(puzzleId, clueId, isTheme ? 1 : 0, number ?? null, dir ?? null, isDecoy ? 1 : 0);
   }
+
+  // Tag with the trivia-night date, e.g. '4/8/2026' (plus 'calendar:exact' / 'calendar:approximate' if the theme fits the date)
+  insTag.run(puzzleId, triviaNightDate);
 })();
 
 db.close();
@@ -116,9 +154,11 @@ db.close();
 
 Fetch current `puzzles.html` from GitHub, insert a card into the puzzle grid, and PUT it back.
 Only do this when the user explicitly asks to publish (move out of draft).
-Also set `published_at` in the puzzles table at this time:
+Also set `published_at` in the puzzles table at this time, to 7 PM Pacific on the trivia night (02:00 UTC the next day), not the current time:
 ```js
-db.prepare('UPDATE puzzles SET published_at=? WHERE name=?').run(Math.floor(Date.now()/1000), puzzleName);
+// e.g. trivia night Wednesday 4/1/2026 → '2026-04-02T02:00:00Z'
+const publishedAt = Math.floor(new Date('<YYYY-MM-DD of the Thursday>T02:00:00Z').getTime() / 1000);
+db.prepare('UPDATE puzzles SET published_at=? WHERE name=?').run(publishedAt, puzzleName);
 ```
 
 ## License
