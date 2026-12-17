@@ -356,7 +356,7 @@
     { word: 'OF',                  given: true  },
     { word: atob('VFJVVEg='),      given: false, groupIdx: 3 },
     { word: 'UPON',                given: true  },
-    { word: 'THEM',                given: true  },
+    { word: 'THEM.',               given: true  },
     { word: atob('SURBIEIuIFdFTExT'), given: false, groupIdx: 4, speaker: true },
   ];
   const SPEAKER = atob('SWRhIEIuIFdlbGxz');
@@ -521,13 +521,14 @@
         slotAssign[prevSlotI] = null;
         resetSlotBlank(prevSlotI);
       }
+      const placedG = selPoolGIdx;
       slotAssign[slotI] = { word: hardSel[selPoolGIdx], fromGroupIdx: selPoolGIdx };
       selPoolGIdx = null;
       updateSlot(slotI);
       renderPool();
       renderHardControls();
       save();
-      if (viaKeyboard) focusAfterPlace(slotI);
+      if (viaKeyboard) focusAfterPlace(slotI, placedG);
     } else if (existing) {
       // A filled slot with nothing selected: back to the pool
       const g = existing.fromGroupIdx;
@@ -624,12 +625,17 @@
     if (chip) chip.focus();
   }
 
-  // After placing a word by keyboard: the next unplaced word, else Check Answers.
-  function focusAfterPlace(slotI) {
-    const next = document.querySelector('#pool-chips .word-btn:not(:disabled)');
-    if (next) { next.focus(); return; }
+  // After placing a word by keyboard: the next group still needing a pick,
+  // else Check Answers, else the next unplaced word.
+  function focusAfterPlace(slotI, from) {
+    for (let k = 1; k <= GROUPS.length; k++) {
+      const j = (from + k) % GROUPS.length;
+      if (!solved[j] && !hardSel[j]) { document.querySelector('#btns-' + j + ' .word-btn').focus(); return; }
+    }
     const cb = $('hard-check-btn');
-    if (!cb.disabled) cb.focus(); else $('slot-' + slotI).focus();
+    if (!cb.disabled) { cb.focus(); return; }
+    const next = document.querySelector('#pool-chips .word-btn:not(:disabled)');
+    if (next) next.focus(); else $('slot-' + slotI).focus();
   }
 
   // ── Group cards ────────────────────────────────────────────────────────────
@@ -663,9 +669,9 @@
         btn.className = 'word-btn';
         btn.textContent = word;
         btn.dataset.word = word;
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', ev => {
           if (mode === 'easy') handleClickEasy(gIdx, word, btn);
-          else                 handleClickHard(gIdx, word, btn);
+          else                 handleClickHard(gIdx, word, ev.detail === 0);
         });
         btnWrap.appendChild(btn);
       });
@@ -726,7 +732,7 @@
   }
 
   // ── Hard mode: select from group → pool → place in quote slot ─────────────
-  function handleClickHard(gIdx, word) {
+  function handleClickHard(gIdx, word, viaKeyboard) {
     if (solved[gIdx]) return;
     clearMsg(groupMsg(gIdx));
     clearHardMsgs();
@@ -743,9 +749,17 @@
 
     hardSel[gIdx] = word;
     renderGroupSel(gIdx);
+    // Keyboard: pick up the word and go straight to the first empty blank.
+    const placed = slotAssign.some(a => a?.fromGroupIdx === gIdx);
+    const blank  = QUOTE_WORDS.findIndex((e, i) => !e.given && !solved[e.groupIdx] && !slotAssign[i]);
+    if (viaKeyboard && !placed && blank !== -1) selPoolGIdx = gIdx;
     renderPool();
     renderHardControls();
     save();
+    if (viaKeyboard) {
+      if (selPoolGIdx === gIdx) $('slot-' + blank).focus();
+      else focusChip(gIdx);
+    }
   }
 
   function renderGroupSel(gIdx) {
@@ -845,6 +859,7 @@
   function maybeComplete() {
     if (completed || solvedCount !== GROUPS.length) return false;
     completed = true;
+    GROUPS.forEach((_, i) => clearMsg(groupMsg(i)));
     T.track('qc_complete', {
       puzzle: PUZZLE_NAME, mode,
       seconds: Math.round((Date.now() - _qcT0) / 1000),
