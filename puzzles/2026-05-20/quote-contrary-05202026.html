@@ -416,6 +416,7 @@
     const el = typeof where === 'string' ? $(where) : where;
     if (!el) return;
     clearTimeout(msgTimers.get(el));
+    if (el.textContent && $('sr-status').textContent === el.textContent) $('sr-status').textContent = '';
     el.textContent = '';
     el.classList.remove('good', 'bad');
   }
@@ -454,15 +455,11 @@
   function setMode(m) {
     if (m === mode) return;
     mode = m;
-    GROUPS.forEach((_, i) => {
-      clearMsg(groupMsg(i));
-      if (solved[i]) return;
-      hardSel[i] = null;
-      document.querySelectorAll('#btns-' + i + ' .word-btn').forEach(b => b.classList.remove('selected'));
-    });
-    slotAssign.fill(null);
+    // Hard picks and placements are kept while in Easy and come back on return to Hard.
+    GROUPS.forEach((_, i) => { clearMsg(groupMsg(i)); renderGroupSel(i); });
     selPoolGIdx = null;
     clearHardMsgs();
+    $('sr-status').textContent = '';
     updateModeUI();
     save();
   }
@@ -746,9 +743,10 @@
 
   function renderGroupSel(gIdx) {
     document.querySelectorAll('#btns-' + gIdx + ' .word-btn').forEach(b => {
-      const on = !solved[gIdx] && b.dataset.word === hardSel[gIdx];
+      const on = mode === 'hard' && !solved[gIdx] && b.dataset.word === hardSel[gIdx];
       b.classList.toggle('selected', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (mode === 'hard' && !solved[gIdx]) b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      else b.removeAttribute('aria-pressed');
     });
   }
 
@@ -813,6 +811,7 @@
     solvedCount++;
     hardSel[gIdx] = null;
     if (selPoolGIdx === gIdx) selPoolGIdx = null;
+    slotAssign.forEach((a, s) => { if (a?.fromGroupIdx === gIdx) { slotAssign[s] = null; updateSlot(s); } });
 
     const card = $('card-' + gIdx);
     const btns = document.querySelectorAll('#btns-' + gIdx + ' .word-btn');
@@ -897,7 +896,6 @@
       if (d.solved[i] === true) solveGroup(i);
       if (Array.isArray(d.wrong) && Number.isInteger(d.wrong[i])) _wrongCounts[i] = d.wrong[i];
     });
-    if (d.mode !== 'hard') return;
     GROUPS.forEach((g, i) => {
       const w = Array.isArray(d.hardSel) ? d.hardSel[i] : null;
       if (!solved[i] && typeof w === 'string' && wordOrders[i].includes(w)) hardSel[i] = w;
