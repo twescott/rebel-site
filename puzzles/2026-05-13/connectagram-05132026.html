@@ -717,7 +717,11 @@
         '<p class="text-lg font-semibold mb-1">Puzzle complete!<\/p>' +
         '<p class="text-sky-100 text-sm">' + score() + ' out of ' + MAX_SCORE + ' points<\/p>' +
       '<\/div>';
-    if (!restoring) setTimeout(() => { comp.focus({ preventScroll: true }); comp.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 400);
+    // Focus the card right away (the connection box just disappeared), then scroll to it.
+    if (!restoring) {
+      comp.focus({ preventScroll: true });
+      setTimeout(() => { if (document.activeElement === document.body) comp.focus({ preventScroll: true }); comp.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 400);
+    }
     return true;
   }
 
