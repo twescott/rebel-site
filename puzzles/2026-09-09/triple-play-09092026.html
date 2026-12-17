@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <base href="https://rebel-the-dog.com/">
+  <title>Triple Play &bull; Rebel's Blog</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: { navy: '#1e3a5f', 'navy-dark': '#16304f' },
+          fontFamily: {
+            serif: ['Playfair Display', 'Georgia', 'serif'],
+            sans:  ['Inter', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="alternate" type="application/rss+xml" title="Rebel's Blog" href="feed.xml">
+  <style>
+    @keyframes shake   { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-5px)} 40%,80%{transform:translateX(5px)} }
+    @keyframes popIn   { 0%{transform:scale(0.6);opacity:0} 70%{transform:scale(1.1)} 100%{transform:scale(1);opacity:1} }
+    @keyframes fadeUp  { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+
+    body { font-family: 'Inter', sans-serif; }
+
+    /* Visible focus ring on every control */
+    a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+      outline: 3px solid #f59e0b; outline-offset: 2px;
+    }
+    .fb-chip:has(input:focus-visible) { outline: 3px solid #f59e0b; outline-offset: 2px; }
+    /* The Easy/Hard toggle clips anything outside its buttons, so draw their ring inside */
+    .mode-btn:focus-visible { outline-offset: -3px; }
+
+    /* Leave room for the sticky nav (and, in the bank, the sticky "now filling" bar) when scrolling */
+    #bank-card { scroll-margin-top: 4rem; }
+    #grid-card, #completion, #hard-controls { scroll-margin-top: 4.5rem; }
+
+    /* ── Grid ─────────────────────────────────────────────────────────── */
+    /* One row per line of the printable: a row number, then one cell per column.
+       Script picks the font size (never under 12px) so every word fits its cell;
+       if even 12px is too wide, rows stack (one cell per line, labelled with its column). */
+    .tp { --cols: 3; --num: 1.25rem; font-size: 14px; }
+    .tp-row { display: grid; grid-template-columns: var(--num) repeat(var(--cols), minmax(0, 1fr)); gap: 4px; align-items: stretch; }
+    .tp-row + .tp-row { margin-top: 4px; }
+    .tp-head .tp-th {
+      background: #1e3a5f; color: #fff; border-radius: 6px;
+      display: flex; align-items: center; justify-content: center; text-align: center;
+      padding: 6px 4px; font-size: 12px; line-height: 1.2; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+    }
+    .tp-num {
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 700; color: #78716c;
+    }
+    .cell {
+      min-height: 52px; min-width: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+      padding: 4px; border-radius: 6px; border: 2px solid #1e3a5f; background: #fbfaf8; color: #1c1917;
+      font-weight: 600; line-height: 1.2;
+      /* Break only between words. */
+      overflow-wrap: normal; word-break: normal; hyphens: manual; -webkit-hyphens: manual;
+    }
+    .cell.given { background: #eef2f7; color: #1e3a5f; font-family: Georgia, 'Times New Roman', serif; font-weight: 700; }
+    .cell .clab { display: none; }
+    button.cell {
+      cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+      background: #fff; border-style: dashed; border-color: #9aa6b2;
+      transition: background-color .12s, border-color .12s, box-shadow .12s;
+    }
+    button.cell.filled   { border-style: solid; border-color: #1e3a5f; }
+    button.cell:hover:not([aria-disabled="true"]) { border-color: #1e3a5f; }
+    button.cell.selected { border-style: solid; border-color: #1e3a5f; background: #eff6ff; box-shadow: 0 0 0 2px #1e3a5f; }
+    button.cell.solved   { border-style: solid; border-color: #16a34a; background: #f0fdf4; color: #14532d; cursor: default; }
+    button.cell.solved .ctxt { animation: popIn .3s cubic-bezier(.17,.67,.35,1.3) both; }
+    button.cell.bad      { border-style: solid; border-color: #dc2626; background: #fee2e2; color: #b91c1c; }
+    button.cell.bad.selected { box-shadow: 0 0 0 2px #dc2626; }
+    button.cell.shake    { animation: shake .35s ease; }
+    button.cell:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; position: relative; z-index: 2; }
+    /* The selected box's row is tinted so its other two boxes are easy to read together. */
+    .tp-row.hot .tp-num { color: #1e3a5f; }
+    .tp-row.hot .cell.given { box-shadow: 0 0 0 2px #93c5fd; }
+
+    /* Stacked rows (too narrow for side-by-side cells) */
+    .tp.stack .tp-head { display: none; }
+    .tp.stack .tp-row { grid-template-columns: var(--num) minmax(0, 1fr); }
+    .tp.stack .tp-row + .tp-row { margin-top: 12px; }
+    .tp.stack .tp-num { grid-row: 1 / span var(--cols); }
+    .tp.stack .cell { grid-column: 2; align-items: flex-start; text-align: left; min-height: 48px; padding: 4px 8px; }
+    .tp.stack .cell .clab {
+      display: block; font-family: 'Inter', sans-serif; font-size: 12px; font-weight: 600; color: #57534e;
+      letter-spacing: .04em; text-transform: uppercase;
+    }
+
+    /* ── Answer Bank ──────────────────────────────────────────────────── */
+    .word {
+      min-height: 44px; min-width: 44px;
+      display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+      padding: .3rem .5rem; border-radius: 8px;
+      border: 2px solid #d6d3d1; background: #fff; color: #1e3a5f;
+      font-family: 'Courier New', ui-monospace, monospace; font-weight: 700; font-size: .82rem; letter-spacing: .02em;
+      text-transform: uppercase; text-align: center;
+      overflow-wrap: normal; word-break: normal; max-width: 100%;
+      touch-action: manipulation; user-select: none; -webkit-user-select: none;
+      transition: background-color .12s, border-color .12s, opacity .12s, transform .08s;
+    }
+    .word:hover:not([aria-disabled="true"]) { border-color: #1e3a5f; }
+    .word:active:not([aria-disabled="true"]) { transform: scale(0.96); }
+    /* Words can be used in more than one row, so a placed word stays in play. */
+    .word.used     { border-color: #a8a29e; }
+    .word.selected { background: #1e3a5f; border-color: #1e3a5f; color: #fff; border-style: solid; }
+    .word.shake    { animation: shake .35s ease; border-color: #dc2626; background: #fee2e2; color: #b91c1c; }
+    .word.dim      { opacity: .45; }
+    .word .tag { font-family: 'Inter', sans-serif; font-size: .75rem; font-weight: 600; letter-spacing: 0; }
+
+    /* ── Messages: shown in place, next to the part of the puzzle they're about ── */
+    .msg { font-size: .85rem; font-weight: 500; color: #374151; }
+    .msg.on { min-height: 1.3rem; margin-top: .5rem; }
+    .msg.bad { color: #b91c1c; }
+    .msg.good { color: #15803d; }
+    /* The "now filling" bar and its feedback stay in view (below the nav) anywhere in the bank. */
+    #bank-sticky { position: sticky; top: var(--nav-h, 56px); z-index: 20; background: #fff; margin: -.5rem -.75rem 0; padding: .5rem .75rem .375rem; }
+    @media (min-width: 768px) and (min-height: 700px) { #bank-sticky { position: static; } }
+    #pair-msg { min-height: 1.5rem; margin-top: 0; display: flex; align-items: center; justify-content: center; line-height: 1.2rem; text-align: center; }
+
+    /* Hint links: full-size tap targets */
+    .hint-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 .5rem; }
+    details > summary { list-style: none; }
+    details > summary::-webkit-details-marker { display: none; }
+
+    .completion-card {
+      background: linear-gradient(135deg, #1e3a5f 0%, #2d5a9e 100%);
+      border-radius: 16px; padding: 1.75rem 1.5rem;
+      color: #fff; text-align: center;
+      animation: fadeUp .5s ease both;
+    }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+  <!-- Navigation -->
+  <nav class="bg-[#1e3a5f] sticky top-0 z-50 shadow-lg">
+    <div class="max-w-5xl mx-auto px-3 sm:px-5 min-h-[56px] sm:h-14 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 sm:gap-4">
+      <a href="" class="flex items-center min-h-[44px] sm:min-h-0 font-serif text-base sm:text-lg font-bold text-white hover:text-amber-200 transition-colors shrink-0">Rebel's Blog</a>
+      <div class="ml-auto flex items-center gap-0 sm:gap-2 text-xs sm:text-sm font-medium">
+        <a href="" class="flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-1 sm:px-3 py-1.5 rounded-md transition-colors text-sky-200 hover:text-white hover:bg-[#162d4a]">Home</a>
+        <a href="posts/" class="flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-1 sm:px-3 py-1.5 rounded-md transition-colors text-sky-200 hover:text-white hover:bg-[#162d4a]">Posts</a>
+        <a href="puzzles.html" class="flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-1 sm:px-3 py-1.5 rounded-md transition-colors text-white bg-[#0f2035]">Puzzles</a>
+        <a href="about.html" class="hidden sm:flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-1 sm:px-3 py-1.5 rounded-md transition-colors text-sky-200 hover:text-white hover:bg-[#162d4a]">About</a>
+        <a href="feed.xml" class="flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-2 py-1.5 text-sky-300 hover:text-orange-400 transition-colors" title="RSS Feed">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="19" r="3"/><path d="M4 4a16 16 0 0 1 16 16h-3A13 13 0 0 0 4 7V4z"/><path d="M4 11a9 9 0 0 1 9 9H10a6 6 0 0 0-6-6v-3z"/></svg>
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Header -->
+  <header class="bg-[#1e3a5f] text-white py-4 md:py-8 px-4 text-center">
+    <p id="hdr-date" class="text-sky-300 text-xs font-semibold tracking-widest uppercase mb-1"></p>
+    <h1 class="font-serif text-2xl md:text-4xl font-bold mb-1">Triple Play</h1>
+    <p class="text-blue-100 text-sm">By Rebel's Dad</p>
+  </header>
+
+  <main class="max-w-xl md:max-w-3xl mx-auto px-4 py-5 space-y-4">
+
+    <!-- Instructions (wording from the printable; filled in from PUZZLE below) -->
+    <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-800 leading-relaxed">
+      <div id="intro"></div>
+      <p id="scoring" class="mt-2"></p>
+      <p class="mt-2 text-amber-700/80 text-xs">Tap an empty box, then its answer below (or the answer first).</p>
+      <details id="example-wrap" class="mt-1">
+        <summary class="inline-flex items-center min-h-[44px] text-xs font-semibold text-[#1e3a5f] underline cursor-pointer">Example</summary>
+        <div class="bg-white border border-amber-200 rounded-lg p-2 mb-2">
+          <div id="example-grid" class="tp"></div>
+          <p id="example-note" class="text-xs italic text-stone-600 text-center mt-2"></p>
+        </div>
+      </details>
+      <div id="hints" class="text-xs text-amber-700/80 flex flex-wrap items-center">
+        <span class="mr-1">Hints from this week's puzzles:</span>
+        <span id="hint-links" class="inline-flex items-center"></span>
+      </div>
+    </div>
+
+    <!-- Mode toggle -->
+    <div>
+      <div class="flex rounded-xl border border-gray-200 bg-white overflow-hidden shadow-sm" id="mode-toggle" role="group" aria-label="Mode">
+        <button data-mode="easy" class="mode-btn flex-1 min-h-[44px] py-2 text-sm font-semibold transition-colors">Easy</button>
+        <button data-mode="hard" class="mode-btn flex-1 min-h-[44px] py-2 text-sm font-semibold transition-colors border-l border-gray-200">Hard</button>
+      </div>
+      <p id="mode-help" class="text-xs text-gray-400 text-center mt-1.5"></p>
+    </div>
+
+    <!-- Progress -->
+    <div class="flex items-center justify-between px-1">
+      <p id="progress-label" class="text-xs font-semibold text-gray-400"></p>
+      <p class="text-xs font-semibold text-gray-400">Score <span id="score-display" class="text-[#1e3a5f] text-sm">0</span> / <span id="score-max"></span></p>
+    </div>
+
+    <!-- Grid (nearly edge to edge on phones so three columns fit at 360px) -->
+    <div id="grid-card" class="-mx-4 sm:mx-0 bg-white border-y sm:border border-gray-200 sm:rounded-xl px-1 sm:px-3 py-3 shadow-sm">
+      <div id="grid" class="tp" role="group" aria-label="Puzzle grid"></div>
+      <p id="grid-msg" class="msg text-center px-3" aria-hidden="true"></p>
+    </div>
+
+    <!-- Answer Bank + what's being filled now -->
+    <div id="bank-card" class="bg-white border border-gray-200 rounded-xl px-3 py-4 shadow-sm">
+      <h2 class="text-xs font-semibold tracking-widest text-gray-400 uppercase text-center mb-3">Answer Bank</h2>
+      <div id="bank-sticky">
+        <div class="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-1 py-1">
+          <button id="btn-prev" class="shrink-0 min-w-[44px] min-h-[44px] rounded-lg text-lg font-bold text-[#1e3a5f] hover:bg-white" aria-label="Previous empty box">&lsaquo;</button>
+          <div id="now-filling" class="flex-1 min-w-0 text-sm text-gray-700 text-center leading-snug py-1"></div>
+          <button id="btn-next" class="shrink-0 min-w-[44px] min-h-[44px] rounded-lg text-lg font-bold text-[#1e3a5f] hover:bg-white" aria-label="Next empty box">&rsaquo;</button>
+        </div>
+        <p id="pair-msg" class="msg" aria-hidden="true"></p>
+      </div>
+      <div id="bank" class="mt-1"></div>
+      <div class="flex gap-2 mt-3">
+        <button id="btn-undo"   class="flex-1 min-h-[44px] py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-700 hover:border-[#1e3a5f] disabled:opacity-40 disabled:cursor-not-allowed">Undo</button>
+        <button id="btn-remove" class="flex-1 min-h-[44px] py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-700 hover:border-[#1e3a5f] disabled:opacity-40 disabled:cursor-not-allowed">Remove</button>
+      </div>
+    </div>
+
+    <div id="hard-controls" class="hidden">
+      <button id="btn-check" class="w-full min-h-[44px] py-2.5 rounded-xl bg-[#1e3a5f] text-white text-sm font-semibold hover:bg-[#162d4a]">Check</button>
+      <p id="check-msg" class="msg text-center" aria-hidden="true"></p>
+    </div>
+
+    <!-- Completion (hidden until solved) -->
+    <div id="completion" class="hidden" tabindex="-1"></div>
+
+    <div class="text-center">
+      <button id="btn-reset" class="min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold text-gray-500 underline hover:text-[#1e3a5f]">Start over</button>
+    </div>
+
+  </main>
+
+  <!-- ── Feedback ────────────────────────────────────────────────────────── -->
+  <style>
+  .fb-chip{cursor:pointer;display:inline-flex;align-items:center;min-height:44px;padding:.375rem .875rem;border:1.5px solid #d6d3d1;border-radius:9999px;font-size:.875rem;color:#57534e;transition:all .15s;user-select:none}
+  .fb-chip:has(input:checked){border-color:#1e3a5f;background:#1e3a5f;color:#fff}
+  .fb-chip:hover:not(:has(input:checked)){border-color:#1e3a5f;color:#1e3a5f}
+  </style>
+  <section id="puzzle-feedback" class="max-w-2xl mx-auto px-5 py-8 mt-2 border-t border-stone-200">
+    <h2 class="font-serif text-lg font-bold text-stone-800 mb-4">How&rsquo;d we do?</h2>
+    <form id="fb-form" action="https://formspree.io/f/__FORMSPREE_ID__" method="POST">
+      <input type="hidden" name="puzzle" value="Triple Play 09092026">
+      <input type="hidden" name="_subject" value="Puzzle Feedback: Triple Play 09092026">
+      <div class="mb-4">
+        <p class="text-sm font-medium text-stone-700 mb-2">Like this puzzle?</p>
+        <div class="flex gap-2 flex-wrap">
+          <label class="fb-chip"><input type="radio" name="liked" value="Yes" class="sr-only"><span>&#x1F44D; Yes</span></label>
+          <label class="fb-chip"><input type="radio" name="liked" value="Meh" class="sr-only"><span>&#x1F937; Meh</span></label>
+          <label class="fb-chip"><input type="radio" name="liked" value="No"  class="sr-only"><span>&#x1F44E; No</span></label>
+        </div>
+      </div>
+      <div class="mb-4">
+        <p class="text-sm font-medium text-stone-700 mb-2">How was the difficulty?</p>
+        <div class="flex gap-2 flex-wrap">
+          <label class="fb-chip"><input type="radio" name="difficulty" value="Too Easy"   class="sr-only"><span>Too Easy</span></label>
+          <label class="fb-chip"><input type="radio" name="difficulty" value="Just Right" class="sr-only"><span>Just Right</span></label>
+          <label class="fb-chip"><input type="radio" name="difficulty" value="Too Hard"   class="sr-only"><span>Too Hard</span></label>
+        </div>
+      </div>
+      <div id="fb-comment-wrap" style="max-height:0;overflow:hidden;transition:max-height .35s ease">
+        <div class="pb-4 px-1">
+          <textarea name="comment" placeholder="Anything else to add? (optional)" rows="3" tabindex="-1"
+            class="w-full border border-stone-300 rounded-lg px-3 py-2 text-sm text-stone-800 resize-none focus:outline-none focus:ring-2 focus:ring-[#1e3a5f]"></textarea>
+          <button type="submit" tabindex="-1"
+            class="mt-2 min-h-[44px] px-5 py-2 bg-[#1e3a5f] text-white rounded-lg text-sm font-medium hover:bg-[#162d4a] transition-colors">
+            Send feedback
+          </button>
+        </div>
+      </div>
+      <p id="fb-thanks" class="hidden text-sm text-green-700 font-medium mt-2">Thanks for the feedback! &#x1F43E;</p>
+    </form>
+    <p class="text-xs text-stone-400 mt-4">Like the puzzle? Buy Rebel&rsquo;s Dad or Rebel a drink or Pup Cup. Find a mistake? Rebel&rsquo;s Dad will buy you a drink (but Rebel would still prefer a Pup Cup).</p>
+  </section>
+  <script>
+  (function(){
+    var wrap = document.getElementById('fb-comment-wrap');
+    var opened = false;
+    function openForm(){
+      if(opened) return;
+      opened = true;
+      wrap.style.maxHeight = '300px';
+      wrap.querySelectorAll('textarea, button').forEach(function(el){ el.removeAttribute('tabindex'); });
+    }
+    document.querySelectorAll('#fb-form input[type="radio"]').forEach(function(r){
+      r.addEventListener('change', openForm);
+    });
+    var form = document.getElementById('fb-form');
+    form.addEventListener('submit', function(e){
+      e.preventDefault();
+      fetch(form.action, {method:'POST', body: new FormData(form), headers:{Accept:'application/json'}})
+        .then(function(){
+          document.getElementById('fb-thanks').classList.remove('hidden');
+          form.querySelector('button[type="submit"]').disabled = true;
+        })
+        .catch(function(){});
+    });
+  }());
+  </script>
+
+  <footer class="bg-[#1e3a5f] mt-12">
+    <div class="max-w-5xl mx-auto px-5 py-6 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <span class="font-serif text-sky-200 text-sm">&copy; 2026 Rebel's Blog</span>
+      <div class="flex items-center gap-4 text-sm">
+        <a href="feed.xml"   class="text-sky-300 hover:text-stone-300 transition-colors">RSS Feed</a>
+        <a href="about.html" class="text-sky-300 hover:text-stone-300 transition-colors">About</a>
+      </div>
+    </div>
+    <div class="border-t border-[#2d4f7a] text-center py-3">
+      <p class="text-sky-300 text-xs">This puzzle is licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" class="underline hover:text-white transition-colors">CC BY-SA 4.0</a>.</p>
+    </div>
+  </footer>
+
+  <div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
+
+  <script>
+  // ══ Puzzle content (word for word from the printable, rebel-puzzles/2026-09-09) ══
+  // To reuse for another week, change only this block.
+  //  columns: the column headings, left to right (any number of columns).
+  //  rows:    one entry per row, top first; one value per column. A string is a given
+  //           (shaded) box; { a: base64 } is a blank box whose answer is hidden from casual
+  //           view-source (UTF-8, base64). Each answer must match a bank word (case doesn't matter).
+  //  bank:    the Answer Bank in the printable's order (shown in capitals, as printed).
+  //           One group = one bank. For a printable with a bank per column, give each group a
+  //           heading and `column: <index>` so its words only fit that column. Bank words
+  //           can be used in more than one box, so placing one never removes it from the bank.
+  //  example: the printable's worked example; `shaded` lists [row, column] of its given boxes.
+  const PUZZLE = {
+    name: 'Triple Play 09092026',
+    saveKey: 'rebel-triple-play-09092026',
+    date: 'September 9, 2026',
+    intro: 'Every row is one podcast, split across three columns: <strong>Podcast</strong>, <strong>Host</strong>, <strong>Previous Role</strong>. One box in every row is already filled in (shaded) — work out the other two using the <strong>Answer Bank</strong>: the show, the celebrity who hosts it, and the role that made them famous first. The bank holds more words than you need: not every word in it is used.',
+    scoring: '<strong>1 point</strong> per box you fill in correctly (12 possible).',
+    hints: [
+      { label: 'Crossword', href: 'https://rebel-the-dog.com/puzzles/2026-09-09/crossword-09092026.html' },
+      { label: 'Find It!',  href: 'https://rebel-the-dog.com/puzzles/2026-09-09/find-it-09092026.html' },
+    ],
+    columns: ['Podcast', 'Host', 'Previous Role'],
+    rows: [
+      [{ a: 'R29vZCBIYW5n' }, 'Amy Poehler', { a: 'TGVzbGllIEtub3BlLCAiUGFya3MgYW5kIFJlY3JlYXRpb24i' }],
+      [{ a: 'V2hlcmUgRXZlcnlib2R5IEtub3dzIFlvdXIgTmFtZQ==' }, { a: 'VGVkIERhbnNvbg==' }, 'Sam Malone, "Cheers"'],
+      ['IMO', { a: 'TWljaGVsbGUgT2JhbWE=' }, { a: 'Rmlyc3QgTGFkeSBvZiB0aGUgVW5pdGVkIFN0YXRlcw==' }],
+      [{ a: 'SGFuZHNvbWU=' }, 'Fortune Feimster', { a: 'Q29sZXR0ZSwgIlRoZSBNaW5keSBQcm9qZWN0Ig==' }],
+      [{ a: 'TmV3IEhlaWdodHM=' }, { a: 'SmFzb24gS2VsY2U=' }, 'Center, Philadelphia Eagles'],
+      ['Las Culturistas', { a: 'Qm93ZW4gWWFuZw==' }, { a: 'UGZhbm5lZSwgIldpY2tlZCI=' }],
+    ],
+    // The printable has one combined Answer Bank for all three columns.
+    bank: [
+      { heading: '', words: [
+        'Bowen Yang', 'Colette, "The Mindy Project"', 'Fear Factor host', 'First Lady of the United States',
+        'Good Hang', 'Handsome', 'Jason Bateman', 'Jason Kelce', 'Jess Day, "New Girl"', 'Justina Machado',
+        'Leslie Knope, "Parks and Recreation"', 'Michelle Obama', 'New Heights',
+        'Penelope Alvarez, "One Day at a Time"', 'Pfannee, "Wicked"', 'SmartLess', 'Sonia Sotomayor',
+        'Supreme Court Justice', 'Ted Danson', 'The Joe Rogan Experience', 'Welcome to Our Show',
+        'Where Everybody Knows Your Name',
+      ] },
+    ],
+    example: {
+      rows: [
+        ['Armchair Expert', 'Dax Shepard', 'Crosby Braverman, "Parenthood"'],
+        ['Office Ladies', 'Jenna Fischer', 'Pam Beesly, "The Office"'],
+      ],
+      shaded: [[0, 1], [1, 2]],
+      note: 'Shaded boxes were the ones printed for you; the rest is what you would have filled in.',
+    },
+  };
+  // ══ End of puzzle content ══
+
+  // ── Telemetry ─────────────────────────────────────────────────────────────
+  const T = (function () {
+    const KEY  = '__POSTHOG_KEY__';
+    const HOST = 'https://us.i.posthog.com';
+    function uid() {
+      try {
+        let v = localStorage.getItem('_ruid');
+        if (!v) {
+          v = (typeof crypto !== 'undefined' && crypto.randomUUID)
+            ? crypto.randomUUID()
+            : Date.now().toString(36) + Math.random().toString(36).slice(2);
+          localStorage.setItem('_ruid', v);
+        }
+        return v;
+      } catch (e) { return 'anon'; }
+    }
+    return {
+      track: function (event, props) {
+        if (!KEY || KEY === '__POSTHOG_KEY__' || restoring) return;
+        try {
+          const payload = JSON.stringify({
+            api_key: KEY, event, distinct_id: uid(),
+            properties: Object.assign({}, props, { $current_url: location.href }),
+          });
+          if (navigator.sendBeacon) navigator.sendBeacon(HOST + '/capture/', payload);
+        } catch (e) {}
+      },
+    };
+  }());
+
+  // ── Model ──────────────────────────────────────────────────────────────────
+  const PUZZLE_NAME = PUZZLE.name;
+  const decode = s => new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCodeAt(0)));
+  const norm = s => String(s).trim().toLowerCase();
+  const COLS = PUZZLE.columns, NC = COLS.length;
+
+  // Answer Bank, flat: { text, group }
+  const WORDS = [];
+  PUZZLE.bank.forEach((g, gi) => g.words.forEach(text => WORDS.push({ text, group: gi })));
+  // Can word w go in column c? (Only matters when a bank group belongs to one column.)
+  const fits = (w, c) => { const col = PUZZLE.bank[WORDS[w].group].column; return col == null || col === c; };
+
+  // Blank boxes, in reading order: { r, c, answer (text), word (bank index of the answer) }
+  const BLANKS = [];
+  const blankAt = PUZZLE.rows.map(() => new Array(NC).fill(-1));
+  PUZZLE.rows.forEach((row, r) => row.forEach((v, c) => {
+    if (typeof v === 'string') return;
+    const answer = decode(v.a);
+    const word = WORDS.findIndex((w, k) => fits(k, c) && norm(w.text) === norm(answer));
+    if (word < 0) console.error('Answer not in the bank:', answer);
+    blankAt[r][c] = BLANKS.length;
+    BLANKS.push({ r, c, answer, word });
+  }));
+  const N = BLANKS.length;
+  const MAX_SCORE = N;
+  // Matching is case-insensitive and exact on the bank word.
+  const isRight = (b, w) => w >= 0 && norm(WORDS[w].text) === norm(BLANKS[b].answer);
+
+  // ── State (indexed by blank number) ────────────────────────────────────────
+  let mode        = 'easy';
+  const place     = new Array(N).fill(-1);    // word index in each blank
+  const solved    = new Array(N).fill(false); // checked and right (locked)
+  const wrong     = new Array(N).fill(false); // checked and wrong (still placed)
+  const wrongCounts = new Array(N).fill(0);
+  let selBox      = -1;                       // blank number
+  let selWord     = -1;
+  let tappedBox   = -1;                       // box the player tapped (tapping it again deselects)
+  let undoStack   = [];
+  let completed   = false;
+  let restoring   = true;
+  const t0 = Date.now();
+
+  const $ = id => document.getElementById(id);
+  const colName = c => COLS[c];
+  const boxName = b => 'Row ' + (BLANKS[b].r + 1) + ', ' + colName(BLANKS[b].c);
+  const article = s => (/^[aeiou]/i.test(s) ? 'an ' : 'a ') + s.toLowerCase();
+  // Text of any box: a given, a placed word, or '' if empty.
+  function cellText(r, c) {
+    const b = blankAt[r][c];
+    if (b < 0) return PUZZLE.rows[r][c];
+    return place[b] >= 0 ? WORDS[place[b]].text : '';
+  }
+
+  // ── Messages: written into a line inside the section they're about (never over the puzzle).
+  const msgTimers = new Map();
+  function showMsg(msg, where, kind) {
+    const el = $(where);
+    el.textContent = msg;
+    el.classList.add('on');
+    el.classList.toggle('good', kind === 'good');
+    el.classList.toggle('bad', kind === 'bad');
+    $('sr-status').textContent = msg;
+    clearTimeout(msgTimers.get(el));
+    msgTimers.set(el, setTimeout(() => { el.textContent = ''; }, 3500));
+  }
+  function clearMsg(where) {
+    const el = $(where);
+    clearTimeout(msgTimers.get(el));
+    el.textContent = '';
+    el.classList.remove('good', 'bad');
+  }
+  function clearAllMsgs() { ['pair-msg', 'grid-msg', 'check-msg'].forEach(clearMsg); }
+
+  // ── Grid drawing (shared by the puzzle and the example) ────────────────────
+  // rows: texts by [row][column] (null for a blank); makeCell(r, c, text) returns the cell element;
+  // cands(c): every text that can appear in column c (sizes the font).
+  const MIN_FONT = 12;
+  const NUM_W = 20, GAP = 4, CELL_PAD = 12;   // row-number column, gap between cells, padding + border
+  const measurer = document.createElement('span');
+  Object.assign(measurer.style, { position: 'absolute', visibility: 'hidden', left: '-9999px', top: '0', whiteSpace: 'nowrap' });
+  document.body.appendChild(measurer);
+  function textWidth(txt, fs, font, weight, extra) {
+    Object.assign(measurer.style, { fontSize: fs + 'px', fontFamily: font, fontWeight: weight, letterSpacing: extra || 'normal' });
+    measurer.textContent = txt;
+    return measurer.getBoundingClientRect().width;
+  }
+  const SANS = "'Inter', system-ui, sans-serif", SERIF = "Georgia, 'Times New Roman', serif";
+  const longestWord = (texts, fs, font, weight, extra) =>
+    Math.max(0, ...texts.flatMap(t => String(t).split(/\s+/)).filter(Boolean).map(w => textWidth(w, fs, font, weight, extra)));
+
+  function buildGrid(host, spec) {
+    host.innerHTML = '';
+    host.style.setProperty('--cols', NC);
+    const head = document.createElement('div');
+    head.className = 'tp-row tp-head';
+    head.setAttribute('aria-hidden', 'true');
+    head.appendChild(document.createElement('div'));
+    COLS.forEach(name => { const th = document.createElement('div'); th.className = 'tp-th'; th.textContent = name; head.appendChild(th); });
+    host.appendChild(head);
+    const rowEls = [], cells = [];
+    spec.rows.forEach((row, r) => {
+      const g = document.createElement('div');
+      g.className = 'tp-row';
+      g.setAttribute('role', 'group');
+      g.setAttribute('aria-label', 'Row ' + (r + 1));
+      const num = document.createElement('div');
+      num.className = 'tp-num';
+      num.setAttribute('aria-hidden', 'true');
+      num.textContent = r + 1;
+      g.appendChild(num);
+      cells.push(row.map((v, c) => {
+        const el = spec.makeCell(r, c, v);
+        const lab = document.createElement('span');
+        lab.className = 'clab';
+        lab.setAttribute('aria-hidden', 'true');
+        lab.textContent = COLS[c];
+        el.prepend(lab);
+        g.appendChild(el);
+        return el;
+      }));
+      rowEls.push(g);
+      host.appendChild(g);
+    });
+    const grid = { host, spec, rowEls, cells };
+    const again = () => layoutGrid(grid);
+    again();
+    if (window.ResizeObserver) new ResizeObserver(again).observe(host); else window.addEventListener('resize', again);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(again);
+    return grid;
+  }
+
+  // Largest font (14 down to 12px) at which every word that can appear fits its cell;
+  // if none does, stack each row's cells one per line.
+  function layoutGrid(grid) {
+    const { host, spec } = grid;
+    const W = host.clientWidth;
+    if (!W) return;
+    const inner = (W - NUM_W - GAP * NC) / NC - CELL_PAD;
+    const headFits = longestWord(COLS.map(s => s.toUpperCase()), 12, SANS, 600, '.06em') <= inner + 4;
+    let fs = 0;
+    for (const f of [14, 13, MIN_FONT]) {
+      const ok = COLS.every((name, c) => {
+        const { given, placed } = spec.cands(c);
+        return longestWord(given, f, SERIF, 700) <= inner && longestWord(placed, f, SANS, 600) <= inner;
+      });
+      if (ok) { fs = f; break; }
+    }
+    const stack = !fs || !headFits;
+    host.classList.toggle('stack', stack);
+    host.style.setProperty('--num', NUM_W + 'px');
+    host.style.fontSize = (fs || 14) + 'px';
+  }
+
+  // ── Build (once; later renders only update these elements so focus is never lost) ──
+  const boxBtns = new Array(N);
+  const wordBtns = [];
+  let gridView = null;
+  let rover = 0;      // the blank box that takes the grid's single Tab stop
+  let wRover = 0;     // the answer word that takes the bank's single Tab stop
+
+  function build() {
+    $('hdr-date').textContent = PUZZLE.date;
+    $('intro').innerHTML = PUZZLE.intro;
+    $('scoring').innerHTML = PUZZLE.scoring;
+    $('score-max').textContent = MAX_SCORE;
+    const hl = $('hint-links');
+    if (!PUZZLE.hints || !PUZZLE.hints.length) $('hints').classList.add('hidden');
+    else PUZZLE.hints.forEach((h, k) => {
+      if (k) hl.append(' • ');
+      const a = document.createElement('a');
+      a.href = h.href; a.className = 'hint-link text-[#1e3a5f] underline hover:text-[#9b2226]'; a.textContent = h.label;
+      hl.appendChild(a);
+    });
+
+    const givensIn = (rows, c) => rows.map(row => row[c]).filter(v => typeof v === 'string');
+    gridView = buildGrid($('grid'), {
+      rows: PUZZLE.rows,
+      cands: c => ({ given: givensIn(PUZZLE.rows, c), placed: WORDS.filter((w, k) => fits(k, c)).map(w => w.text) }),
+      makeCell: (r, c, v) => {
+        if (typeof v === 'string') {
+          const d = document.createElement('div');
+          d.className = 'cell given';
+          d.setAttribute('role', 'note');
+          d.setAttribute('aria-label', colName(c) + ': ' + v + ' (given)');
+          const s = document.createElement('span'); s.className = 'ctxt'; s.textContent = v; d.appendChild(s);
+          return d;
+        }
+        const b = blankAt[r][c];
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = 'cell';
+        el.innerHTML = '<span class="ctxt"></span>';
+        el.addEventListener('click', ev => onBox(b, ev.detail === 0));
+        boxBtns[b] = el;
+        return el;
+      },
+    });
+
+    if (PUZZLE.example) {
+      const ex = PUZZLE.example;
+      const shaded = (r, c) => (ex.shaded || []).some(([a, b]) => a === r && b === c);
+      const exView = buildGrid($('example-grid'), {
+        rows: ex.rows,
+        cands: c => ({ given: ex.rows.map(row => row[c]), placed: ex.rows.map(row => row[c]) }),
+        makeCell: (r, c, v) => {
+          const d = document.createElement('div');
+          d.className = 'cell' + (shaded(r, c) ? ' given' : '');
+          d.setAttribute('role', 'note');
+          d.setAttribute('aria-label', colName(c) + ': ' + v + (shaded(r, c) ? ' (given)' : ''));
+          const s = document.createElement('span'); s.className = 'ctxt'; s.textContent = v; d.appendChild(s);
+          return d;
+        },
+      });
+      $('example-note').textContent = ex.note || '';
+      $('example-wrap').addEventListener('toggle', () => layoutGrid(exView));
+    } else $('example-wrap').classList.add('hidden');
+
+    const bank = $('bank');
+    PUZZLE.bank.forEach((g, gi) => {
+      const grp = document.createElement('div');
+      grp.className = 'flex flex-wrap justify-center gap-1.5';
+      grp.setAttribute('role', 'group');
+      if (g.heading) {
+        const sub = document.createElement('p');
+        sub.className = 'text-xs font-semibold tracking-widest text-[#1e3a5f] uppercase text-center mt-2 mb-1.5';
+        sub.textContent = g.heading;
+        sub.id = 'bank-' + gi;
+        bank.appendChild(sub);
+        grp.setAttribute('aria-labelledby', sub.id);
+      } else grp.setAttribute('aria-label', 'Answer Bank');
+      bank.appendChild(grp);
+      WORDS.forEach((w, k) => {
+        if (w.group !== gi) return;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'word';
+        b.innerHTML = '<span class="wtxt"></span><span class="tag" aria-hidden="true"></span>';
+        b.querySelector('.wtxt').textContent = w.text;
+        b.addEventListener('click', ev => onWord(k, ev.detail === 0));
+        grp.appendChild(b);
+        wordBtns[k] = b;
+      });
+    });
+  }
+
+  // ── Rendering ──────────────────────────────────────────────────────────────
+  function render() {
+    renderBoxes();
+    renderWords();
+    renderNow();
+    const sel = selBox >= 0 && place[selBox] >= 0 && !solved[selBox];
+    $('btn-undo').disabled = !undoStack.length;
+    $('btn-remove').disabled = !sel;
+    $('btn-remove').setAttribute('aria-label', sel ? 'Remove ' + WORDS[place[selBox]].text : 'Remove');
+    updateProgress();
+  }
+
+  function renderBoxes() {
+    BLANKS.forEach((bl, b) => {
+      const el = boxBtns[b], w = place[b];
+      el.classList.toggle('filled', w >= 0);
+      el.classList.toggle('selected', selBox === b);
+      el.classList.toggle('solved', solved[b]);
+      el.classList.toggle('bad', wrong[b] && !solved[b]);
+      el.setAttribute('aria-pressed', selBox === b ? 'true' : 'false');
+      el.setAttribute('aria-disabled', solved[b] ? 'true' : 'false');
+      el.querySelector('.ctxt').textContent = w >= 0 ? WORDS[w].text : '';
+      const status = solved[b] ? 'right' : w < 0 ? 'empty' : wrong[b] ? 'not right' : '';
+      el.setAttribute('aria-label', boxName(b) + ': ' + (w >= 0 ? WORDS[w].text : '') +
+        (status ? (w >= 0 ? ', ' : '') + status : ''));
+    });
+    const hotRow = selBox >= 0 ? BLANKS[selBox].r : -1;
+    gridView.rowEls.forEach((g, r) => g.classList.toggle('hot', r === hotRow));
+    if (!(rover >= 0 && rover < N)) rover = 0;
+    boxBtns.forEach((el, b) => { el.tabIndex = b === rover ? 0 : -1; });
+  }
+
+  function renderWords() {
+    const needCol = selBox >= 0 ? BLANKS[selBox].c : -1;
+    wordBtns.forEach((btn, k) => {
+      const inBoxes = place.map((w, b) => w === k ? b : -1).filter(b => b >= 0);
+      const anyRight = inBoxes.some(b => solved[b]);
+      btn.classList.toggle('used', inBoxes.length > 0);
+      btn.classList.toggle('selected', selWord === k);
+      btn.classList.toggle('dim', needCol >= 0 && !fits(k, needCol));
+      btn.setAttribute('aria-pressed', selWord === k ? 'true' : 'false');
+      btn.querySelector('.tag').textContent = inBoxes.length ? (anyRight ? '✓' : '•') + (inBoxes.length > 1 ? inBoxes.length : '') : '';
+      btn.setAttribute('aria-label', WORDS[k].text + (inBoxes.length ? ', placed in ' + inBoxes.length + (inBoxes.length > 1 ? ' boxes' : ' box') : ''));
+    });
+    if (!wordBtns[wRover]) wRover = 0;
+    wordBtns.forEach((b, k) => { b.tabIndex = k === wRover ? 0 : -1; });
+  }
+
+  function renderNow() {
+    const el = $('now-filling');
+    const anyOpen = solved.some(s => !s);
+    ['btn-prev', 'btn-next'].forEach(id => { $(id).disabled = !anyOpen; $(id).classList.toggle('opacity-30', !anyOpen); });
+    el.innerHTML = '';
+    const line = (txt, cls) => { const p = document.createElement('p'); if (cls) p.className = cls; p.textContent = txt; el.appendChild(p); return p; };
+    if (selWord >= 0) {
+      el.append('Now tap a box for ');
+      const s = document.createElement('strong'); s.textContent = WORDS[selWord].text; el.append(s);
+    } else if (selBox >= 0) {
+      const { r, c } = BLANKS[selBox];
+      line('Row ' + (r + 1) + ': ' + colName(c), 'font-serif italic text-[#1e3a5f]');
+      // The rest of the row, so the bar says what this box goes with even when the grid is scrolled away.
+      line(COLS.map((n, j) => j === c ? '?' : (cellText(r, j) || '(empty)')).join(' · '), 'text-xs text-gray-500');
+    } else if (!anyOpen) {
+      el.textContent = 'All placed!';
+    } else if (place.every((w, b) => solved[b] || w >= 0)) {
+      el.textContent = mode === 'hard' ? 'Every box is filled. Tap Check below.' : 'Fix the marked boxes.';
+    } else {
+      el.textContent = 'Tap an empty box, then its answer.';
+    }
+  }
+
+  // ── Selecting and placing ──────────────────────────────────────────────────
+  function nextOpen(from, dir) {
+    for (let k = 1; k <= N; k++) {
+      const j = ((from + dir * k) % N + N) % N;
+      if (!solved[j] && place[j] < 0) return j;
+    }
+    for (let k = 1; k <= N; k++) {              // nothing empty left: any unlocked box
+      const j = ((from + dir * k) % N + N) % N;
+      if (!solved[j]) return j;
+    }
+    return -1;
+  }
+
+  function focusBox(b) { if (b >= 0) { rover = b; renderBoxes(); boxBtns[b].focus(); } }
+  // Keyboard users: after choosing a box, go to the answer words that fit it.
+  function focusBank(col) {
+    const live = wordBtns.filter((x, k) => col < 0 || fits(k, col));
+    const b = live[Math.max(0, live.indexOf(wordBtns[wRover]))];
+    if (b) b.focus();
+  }
+  function bringBankIntoView() {
+    const r = $('bank-card').getBoundingClientRect();
+    const navH = document.querySelector('nav').getBoundingClientRect().bottom;
+    if (r.top < navH || r.top > window.innerHeight * 0.55) $('bank-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function onBox(b, kb) {
+    clearAllMsgs();
+    rover = b;
+    if (solved[b]) { selBox = b; selWord = -1; render(); showMsg('That one is right', 'grid-msg', 'good'); return; }
+    if (selWord >= 0) { const w = selWord; selWord = -1; doPlace(b, w, kb, 'box'); return; }
+    if (selBox === b && tappedBox === b) { selBox = tappedBox = -1; render(); return; }   // tap again to deselect
+    selBox = tappedBox = b;
+    render();
+    if (kb) focusBank(BLANKS[b].c);
+    else bringBankIntoView();
+  }
+
+  function onWord(k, kb) {
+    clearAllMsgs();
+    wRover = k;
+    if (selBox >= 0 && !solved[selBox]) { doPlace(selBox, k, kb, 'word'); return; }
+    selWord = selWord === k ? -1 : k;
+    selBox = -1;
+    render();
+    if (selWord === k && kb) {
+      const first = BLANKS.findIndex((bl, j) => !solved[j] && place[j] < 0 && fits(k, bl.c));
+      if (first >= 0) focusBox(first);
+    }
+  }
+
+  function snapshot() { undoStack.push(place.slice()); if (undoStack.length > 200) undoStack.shift(); }
+  function shake(el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 400); }
+
+  // Put word w in blank b. from = 'box' (box tapped last) or 'word' (word tapped last).
+  function doPlace(b, w, kb, from) {
+    tappedBox = -1;
+    const where = from === 'box' ? 'grid-msg' : 'pair-msg';
+    const col = BLANKS[b].c;
+    if (!fits(w, col)) {
+      if (from === 'box') { selWord = w; render(); }
+      showMsg('That box needs ' + article(colName(col)), where, 'bad');
+      if (kb) (from === 'box' ? wordBtns[w] : boxBtns[b]).focus();
+      return;
+    }
+    if (place[b] === w) { selBox = nextOpen(b, 1); render(); if (kb) focusBox(selBox); return; }
+    if (mode === 'easy') {
+      if (isRight(b, w)) {
+        place[b] = w; solved[b] = true; wrong[b] = false;
+        T.track('tp_place_check', { puzzle: PUZZLE_NAME, box: b + 1, correct: true, mode, wrong_attempts: wrongCounts[b] });
+        selBox = from === 'box' ? -1 : nextOpen(b, 1); selWord = -1;
+        render(); save();
+        showMsg('Nice! ' + WORDS[w].text, where, 'good');
+        if (maybeComplete()) return;
+        if (kb && selBox >= 0) focusBox(selBox);
+      } else {
+        wrongCounts[b]++;
+        T.track('tp_place_check', { puzzle: PUZZLE_NAME, box: b + 1, correct: false, mode, attempt: wrongCounts[b] });
+        shake(wordBtns[w]); shake(boxBtns[b]);
+        selBox = tappedBox = b; selWord = -1;
+        render();
+        showMsg('Not quite — ' + WORDS[w].text + ' doesn’t go there. Try another.', where, 'bad');
+        if (kb) (from === 'box' ? boxBtns[b] : wordBtns[w]).focus();
+      }
+      return;
+    }
+    // Hard: place without checking. Words stay in the bank (they can be used in more than one row).
+    snapshot();
+    place[b] = w; wrong[b] = false; selWord = -1;
+    const allFilled = place.every((x, j) => solved[j] || x >= 0);
+    selBox = from === 'box' ? -1 : nextOpen(b, 1);
+    if (allFilled) selBox = -1;   // every box has an answer now
+    render(); save();
+    showMsg(WORDS[w].text + ' placed', where);
+    if (kb) { if (selBox >= 0) focusBox(selBox); else if (allFilled) $('btn-check').focus(); }
+    else if (allFilled) $('hard-controls').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function removeSel() {
+    const b = selBox;
+    if (b < 0 || solved[b] || place[b] < 0) return;
+    snapshot();
+    const w = place[b];
+    place[b] = -1; wrong[b] = false;
+    render(); save();
+    showMsg(WORDS[w].text + ' removed', 'pair-msg');
+    if ($('btn-remove').disabled) focusBox(b);
+  }
+
+  function undo() {
+    if (!undoStack.length) return;
+    clearAllMsgs();
+    const prev = undoStack.pop();
+    let changed = -1;
+    prev.forEach((w, b) => {
+      if (solved[b]) return;                      // boxes already checked right stay put
+      if (place[b] !== w) { if (changed < 0) changed = b; place[b] = w; wrong[b] = false; }
+    });
+    selWord = -1;
+    if (changed >= 0) selBox = changed;
+    render(); save();
+    showMsg(changed >= 0 ? 'Undone' : 'Nothing to undo there', 'pair-msg');
+    if ($('btn-undo').disabled) focusBox(changed >= 0 ? changed : rover);
+  }
+
+  function checkAll() {
+    clearAllMsgs();
+    let right = 0;
+    const bad = [];
+    BLANKS.forEach((bl, b) => {
+      if (solved[b] || place[b] < 0) return;
+      if (isRight(b, place[b])) {
+        solved[b] = true; wrong[b] = false; right++;
+        T.track('tp_place_check', { puzzle: PUZZLE_NAME, box: b + 1, correct: true, mode, wrong_attempts: wrongCounts[b] });
+      } else {
+        wrong[b] = true; wrongCounts[b]++; bad.push(b);
+        T.track('tp_place_check', { puzzle: PUZZLE_NAME, box: b + 1, correct: false, mode, attempt: wrongCounts[b] });
+        shake(boxBtns[b]);
+      }
+    });
+    if (bad.length) selBox = bad[0];
+    else if (selBox >= 0 && solved[selBox]) selBox = nextOpen(selBox, 1);
+    selWord = -1;
+    render(); save();
+    const allRight = solved.filter(Boolean).length;
+    const open = N - allRight;
+    if (!right && !bad.length) showMsg('Fill a box first, then check', 'check-msg');
+    else if (!bad.length)      showMsg(open ? allRight + ' right so far — ' + open + ' to go' : 'All right!', 'check-msg', 'good');
+    else                       showMsg(allRight + ' right — ' + bad.length + ' marked in red', 'check-msg', 'bad');
+    if (maybeComplete()) return;
+    if (bad.length || open) {
+      const target = bad.length ? bad[0] : nextOpen(-1, 1);
+      $('grid-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      focusBox(target);
+      boxBtns[target].focus({ preventScroll: true });
+    }
+  }
+
+  // ── Score / progress / completion ──────────────────────────────────────────
+  function score() { return solved.filter(Boolean).length; }
+
+  function updateProgress() {
+    $('progress-label').textContent = place.filter(w => w >= 0).length + ' / ' + N + ' placed';
+    $('score-display').textContent = score();
+    $('hard-controls').classList.toggle('hidden', mode !== 'hard' || solved.every(Boolean));
+  }
+
+  function maybeComplete() {
+    if (completed || !solved.every(Boolean)) return false;
+    completed = true;
+    selBox = -1; selWord = -1;
+    render();
+    if (!restoring) T.track('tp_complete', {
+      puzzle: PUZZLE_NAME, mode,
+      seconds: Math.round((Date.now() - t0) / 1000),
+      total_wrong: wrongCounts.reduce((s, n) => s + n, 0),
+    });
+    $('mode-help').textContent = '';
+    const comp = $('completion');
+    comp.classList.remove('hidden');
+    // Answer key, one line per row; the given boxes are in italics.
+    let key = '';
+    PUZZLE.rows.forEach((row, r) => {
+      const parts = row.map((v, c) => typeof v === 'string'
+        ? '<span class="text-sky-200 italic font-serif">' + esc(v) + '<\/span>'
+        : esc(WORDS[BLANKS[blankAt[r][c]].word].text));
+      key += '<li><span class="text-sky-200 font-semibold mr-1">' + (r + 1) + '.<\/span> ' + parts.join(' • ') + '<\/li>';
+    });
+    comp.innerHTML =
+      '<div class="completion-card">' +
+        '<p class="text-lg font-semibold mb-1">Puzzle complete!<\/p>' +
+        '<p class="text-sky-100 text-sm mb-4">' + score() + ' out of ' + MAX_SCORE + ' points<\/p>' +
+        '<p class="text-sky-200 text-xs font-semibold tracking-widest uppercase mb-2">Answer Key<\/p>' +
+        '<p class="text-sky-200 text-xs mb-2">' + COLS.map(esc).join(' • ') + '<\/p>' +
+        '<ul class="text-sm text-white space-y-1.5 text-left sm:text-center">' + key + '<\/ul>' +
+      '<\/div>';
+    if (!restoring) {
+      comp.focus({ preventScroll: true });
+      setTimeout(() => { if (document.activeElement === document.body) comp.focus({ preventScroll: true }); comp.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 400);
+    }
+    return true;
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  // ── Mode ───────────────────────────────────────────────────────────────────
+  function setMode(m) {
+    mode = m;
+    document.querySelectorAll('.mode-btn').forEach(b => {
+      const on = b.dataset.mode === mode;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.classList.toggle('bg-[#1e3a5f]', on);
+      b.classList.toggle('text-white', on);
+      b.classList.toggle('text-gray-500', !on);
+    });
+    $('mode-help').textContent = solved.every(Boolean) ? '' : mode === 'easy'
+      ? 'Easy: each answer is checked as soon as you place it.'
+      : 'Hard: no checking until you tap Check.';
+    if (mode === 'easy') {
+      // Check answers placed in Hard; right ones lock, wrong ones stay marked so they can be changed.
+      BLANKS.forEach((bl, b) => {
+        if (solved[b] || place[b] < 0) return;
+        if (isRight(b, place[b])) solved[b] = true; else wrong[b] = true;
+      });
+      if (selBox >= 0 && solved[selBox]) selBox = nextOpen(selBox, 1);
+    }
+    render();
+    save();
+    maybeComplete();
+  }
+
+  // ── Saved progress (this browser only) ─────────────────────────────────────
+  const SAVE_KEY = PUZZLE.saveKey;
+  function save() {
+    if (restoring) return;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, mode, place: place.slice(), solved: solved.slice(), wrong: wrong.slice() }));
+    } catch (e) {}
+  }
+  function restore() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) {}
+    if (!d || d.v !== 1 || !Array.isArray(d.place)) return 'easy';
+    BLANKS.forEach((bl, b) => {
+      const w = d.place[b];
+      if (!Number.isInteger(w) || w < 0 || w >= WORDS.length || !fits(w, bl.c)) return;
+      place[b] = w;
+      // A saved "solved" only counts if the answer really is right.
+      if (Array.isArray(d.solved) && d.solved[b] === true && isRight(b, w)) solved[b] = true;
+      else if (Array.isArray(d.wrong) && d.wrong[b] === true && !isRight(b, w)) wrong[b] = true;
+    });
+    return d.mode === 'hard' ? 'hard' : 'easy';
+  }
+
+  // ── Init ───────────────────────────────────────────────────────────────────
+  build();
+  const savedMode = restore();
+  selBox = -1;                       // nothing preselected: tap a box or an answer first
+  { const j = nextOpen(-1, 1); if (j >= 0) rover = j; }
+  setMode(savedMode);
+  render();
+  maybeComplete();
+  restoring = false;
+  save();
+  try {
+    if (sessionStorage.getItem(SAVE_KEY + '-reset')) {
+      sessionStorage.removeItem(SAVE_KEY + '-reset');
+      window.scrollTo(0, 0);
+      focusBox(0);
+    }
+  } catch (e) {}
+
+  $('mode-toggle').addEventListener('click', e => {
+    const m = e.target.closest('[data-mode]')?.dataset.mode;
+    if (m && m !== mode) { clearAllMsgs(); setMode(m); }
+  });
+  $('btn-prev').addEventListener('click', () => {
+    const j = nextOpen(selBox < 0 ? 0 : selBox, -1);
+    if (j >= 0) { selBox = j; rover = j; selWord = -1; clearAllMsgs(); render(); }
+  });
+  $('btn-next').addEventListener('click', () => {
+    const j = nextOpen(selBox < 0 ? -1 : selBox, 1);
+    if (j >= 0) { selBox = j; rover = j; selWord = -1; clearAllMsgs(); render(); }
+  });
+
+  // Arrow keys move between boxes: left/right in reading order, up/down within a column
+  // (to the nearest column that has a box, if this one has none in that direction).
+  $('grid').addEventListener('keydown', ev => {
+    const b = boxBtns.indexOf(document.activeElement);
+    if (b < 0) return;
+    if (ev.key === 'Delete' || ev.key === 'Backspace') {
+      ev.preventDefault();
+      if (!solved[b] && place[b] >= 0) { selBox = b; removeSel(); focusBox(b); }
+      return;
+    }
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.key)) return;
+    ev.preventDefault();
+    let j = b;
+    if (ev.key === 'ArrowLeft')  j = (b - 1 + N) % N;
+    else if (ev.key === 'ArrowRight') j = (b + 1) % N;
+    else if (ev.key === 'Home') j = 0;
+    else if (ev.key === 'End')  j = N - 1;
+    else {
+      const { r, c } = BLANKS[b], dir = ev.key === 'ArrowUp' ? -1 : 1;
+      for (let rr = r + dir; rr >= 0 && rr < PUZZLE.rows.length; rr += dir) {
+        const cands = BLANKS.map((bl, k) => [bl, k]).filter(([bl]) => bl.r === rr);
+        if (!cands.length) continue;
+        cands.sort((p, q) => Math.abs(p[0].c - c) - Math.abs(q[0].c - c));
+        j = cands[0][1];
+        break;
+      }
+    }
+    focusBox(j);
+  });
+  // Arrow keys move between answer words.
+  $('bank').addEventListener('keydown', ev => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.key)) return;
+    const live = wordBtns;
+    const at = live.indexOf(document.activeElement);
+    if (at < 0 || !live.length) return;
+    ev.preventDefault();
+    let j = at;
+    if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') j = (at - 1 + live.length) % live.length;
+    else if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') j = (at + 1) % live.length;
+    else if (ev.key === 'Home') j = 0;
+    else j = live.length - 1;
+    live[j].focus();
+  });
+  // A focused word becomes the bank's Tab stop and is never left under the sticky bar.
+  $('bank').addEventListener('focusin', ev => {
+    const k = wordBtns.indexOf(ev.target.closest('.word'));
+    if (k < 0) return;
+    wRover = k; wordBtns.forEach((b, j) => { b.tabIndex = j === k ? 0 : -1; });
+    const top = $('bank-sticky').getBoundingClientRect().bottom, r = wordBtns[k].getBoundingClientRect();
+    if (r.top < top + 4) window.scrollBy(0, r.top - top - 8);
+    else if (r.bottom > window.innerHeight) window.scrollBy(0, r.bottom - window.innerHeight + 8);
+  });
+  // Keep the sticky bar just under the nav, whatever the nav's height.
+  (function () {
+    const nav = document.querySelector('nav');
+    const set = () => document.documentElement.style.setProperty('--nav-h', nav.getBoundingClientRect().height + 'px');
+    set();
+    if (window.ResizeObserver) new ResizeObserver(set).observe(nav); else window.addEventListener('resize', set);
+  }());
+  // Escape clears the current selection.
+  document.addEventListener('keydown', ev => {
+    if (ev.key !== 'Escape' || (selBox < 0 && selWord < 0)) return;
+    selWord = -1; selBox = -1; clearAllMsgs(); render();
+  });
+  $('btn-undo').addEventListener('click', undo);
+  $('btn-remove').addEventListener('click', () => { clearAllMsgs(); removeSel(); });
+  $('btn-check').addEventListener('click', checkAll);
+  let resetTimer = null;
+  $('btn-reset').addEventListener('click', () => {
+    const b = $('btn-reset');
+    if (!resetTimer) {
+      b.textContent = 'Press again to start over';
+      resetTimer = setTimeout(() => { b.textContent = 'Start over'; resetTimer = null; }, 4000);
+      return;
+    }
+    try { localStorage.removeItem(SAVE_KEY); sessionStorage.setItem(SAVE_KEY + '-reset', '1'); } catch (e) {}
+    restoring = true;   // don't re-save on the way out
+    try { history.scrollRestoration = 'manual'; } catch (e) {}
+    location.reload();
+  });
+
+  T.track('tp_loaded', { puzzle: PUZZLE_NAME });
+  </script>
+</body>
+</html>
