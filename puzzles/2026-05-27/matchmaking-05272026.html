@@ -36,6 +36,10 @@
     }
     .fb-chip:has(input:focus-visible) { outline: 3px solid #f59e0b; outline-offset: 2px; }
 
+    /* Leave room for the sticky nav (and, above the word grid, the score line) when scrolling to things */
+    #bank-card { scroll-margin-top: 6.5rem; }
+    .mm-row, #circled-row, #completion { scroll-margin-top: 4.5rem; }
+
     .mono { font-family: 'Courier New', ui-monospace, monospace; }
 
     /* ── Answer words ─────────────────────────────────────────────────── */
@@ -155,7 +159,7 @@
       There is a single word that each answer has in common. Either the answer is a specific example of this word, or the answer paired with this word forms a specific example of this word. For example, if the word were DOG, both TERRIER and BULL would be acceptable answers.
       <p class="mt-2">Match each item with one answer below. The number tells you which letter to circle. Read the circled letters top to bottom for the <strong>Final Answer</strong>.</p>
       <p class="mt-2"><strong>1 point</strong> per match &bull; <strong>5 points</strong> for the Final Answer.</p>
-      <p class="mt-2 text-amber-700/80 text-xs">Tap a clue, then tap its answer (or tap an answer, then its clue). The circled letter shows up for you. Type the Final Answer at the bottom.</p>
+      <p class="mt-2 text-amber-700/80 text-xs">Tap a clue (or use &lsaquo; &rsaquo;), then tap its answer. The circled letter shows up for you. Type the Final Answer at the bottom.</p>
       <div class="mt-1 text-xs text-amber-700/80 flex flex-wrap items-center">
         <span class="mr-1">Hints from this week's puzzles:</span>
         <span class="inline-flex items-center">
@@ -609,7 +613,7 @@
     selClue = i;
     render();
     if (kb) focusBank(0);
-    else if (window.innerWidth < 768) $('bank-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    else if (window.innerWidth < 768) $('bank-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function onWord(k, kb) {
@@ -705,6 +709,7 @@
   }
 
   function checkAll() {
+    clearMsg('pair-msg');                        // the result goes under the button, not an old pairing
     let right = 0;
     const bad = [];
     CLUES.forEach((c, i) => {
