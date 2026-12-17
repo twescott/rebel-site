@@ -95,7 +95,8 @@
     .slot.just-placed .cell { animation: popIn .3s cubic-bezier(.17,.67,.35,1.3) both; }
     .slot.shake { animation: shake .35s ease; }
     .cell.ok    { background: #dcfce7; color: #15803d; }
-    .cell.bad   { background: #fee2e2; color: #b91c1c; }
+    /* A wrong row is checked as a whole, so the whole row gets a tint (no single room is called out) */
+    .cell.bad   { background: #fee2e2; }
     .slot.vertical .cell.ok  { background: #bbf7d0; }
     .slot.vertical .cell.bad { background: #fecaca; }
     .cell.theme { background: #fcd34d !important; color: #1e3a5f !important; animation: popIn .4s cubic-bezier(.17,.67,.35,1.3) both; }
@@ -465,9 +466,12 @@
     msgTimers.set(el, setTimeout(() => { el.textContent = ''; }, 3500));
   }
   function clearMsgs() {
+    clearTimeout(srTimer);
+    $('sr-status').textContent = '';
     ['grid-msg', 'bank-msg'].forEach(id => { clearTimeout(msgTimers.get($(id))); $(id).textContent = ''; });
   }
-  function srSay(msg) { $('sr-status').textContent = ''; setTimeout(() => { $('sr-status').textContent = msg; }, 30); }
+  let srTimer;
+  function srSay(msg) { $('sr-status').textContent = ''; clearTimeout(srTimer); srTimer = setTimeout(() => { $('sr-status').textContent = msg; }, 30); }
 
   // Scroll so an element is fully on screen (below the sticky nav), if it isn't already.
   function ensureVisible(el) {
@@ -784,9 +788,14 @@
         if (solved && s.vertical && restoring) c.classList.add('still');   // no pop-in when reloading a solved puzzle
         c.style.animationDelay = solved && s.vertical ? (r * 0.12) + 's' : '';
       });
+      // Rows are checked as a whole, so a wrong mark is about the row, not this room.
+      const badRows = s.rows.filter(r => wrong[r] && !confirmed[r]).map(r => 'row ' + (r + 1));
+      const rowNote = badRows.length ? '; ' + badRows.join(' and ') + (badRows.length > 1 ? ' aren\u2019t' : ' isn\u2019t') + ' right' : '';
+      const selTxt = selR ? selR.text.split('').join(' ') : '';
+      const canPlace = !!selR && !locked && fits(selR, s);
       let state;
-      if (txt) state = 'holds ' + txt.split('').join(' ') + (locked ? ', built' : wrong[s.row] && !s.vertical ? ', not right, press to remove' : ', press to remove');
-      else state = selR ? 'empty, press to place ' + selR.text.split('').join(' ') : 'empty';
+      if (txt) state = 'holds ' + txt.split('').join(' ') + (locked ? ', built' : rowNote + (canPlace ? ', press to swap in ' + selTxt : selR ? ', ' + selTxt + ' doesn\u2019t fit here' : ', press to remove'));
+      else state = 'empty' + (canPlace ? ', press to place ' + selTxt : selR ? ', ' + selTxt + ' doesn\u2019t fit here' : '');
       el.setAttribute('aria-label', s.label + ', ' + state);
       el.setAttribute('aria-pressed', selSlot === s.id ? 'true' : 'false');
     });
