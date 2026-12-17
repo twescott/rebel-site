@@ -319,6 +319,7 @@
     const el = $('play-msg');
     el.textContent = '';
     el.classList.remove('good', 'bad');
+    $('sr-status').textContent = '';
   }
 
   // ── Board ──────────────────────────────────────────────────────────────────
@@ -358,8 +359,11 @@
       b.setAttribute('aria-label', w);
       b.appendChild(lbl);
       b.addEventListener('click', () => onTile(w));
+      b.addEventListener('focus', () => setRoving(w));
       host.appendChild(b);
     });
+    // Roving tabindex: the grid is one Tab stop; arrow keys move between tiles.
+    setRoving(order.includes(rovingWord) ? rovingWord : order[0]);
     fitTiles();
     const want = focusWord !== undefined ? focusWord : hadFocus;
     if (want) {
@@ -444,15 +448,22 @@
     showMsg(mode === 'easy' && oneAway ? 'One away…' : 'Not quite — try again', 'bad');
   }
 
-  // Arrow keys move between tiles (4 across).
+  let rovingWord = null;
+  function setRoving(w) {
+    rovingWord = w;
+    document.querySelectorAll('#grid .wtile').forEach(t => { t.tabIndex = t.dataset.word === w ? 0 : -1; });
+  }
+
+  // Arrow keys move between tiles (4 across); Home/End jump to the first/last tile.
   $('grid').addEventListener('keydown', ev => {
     const b = ev.target.closest('.wtile');
     if (!b) return;
     const k = +b.dataset.idx;
+    const tiles = document.querySelectorAll('#grid .wtile');
+    if (ev.key === 'Home' || ev.key === 'End') { ev.preventDefault(); tiles[ev.key === 'Home' ? 0 : tiles.length - 1].focus(); return; }
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 }[ev.key];
     if (step === undefined) return;
     const j = k + step;
-    const tiles = document.querySelectorAll('#grid .wtile');
     if (j >= 0 && j < tiles.length) { ev.preventDefault(); tiles[j].focus(); }
   });
 
@@ -492,7 +503,7 @@
 
   // ── Mode ───────────────────────────────────────────────────────────────────
   function setMode(m) {
-    if (m !== mode && !restoring) clearMsg();
+    if (!restoring) clearMsg();
     mode = m;
     document.querySelectorAll('.mode-btn').forEach(b => {
       const on = b.dataset.mode === mode;
