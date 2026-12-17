@@ -405,7 +405,7 @@
       input.addEventListener('keydown', ev => {
         if (ev.key === 'Enter') {
           ev.preventDefault();
-          if (mode === 'hard') { checkAll(true); }
+          if (mode === 'hard') { checkAll(); }
           else if (input.value.length < n) { showToast(n + ' letters needed', entryMsg(i)); }
           else focusNext(i);
         }
@@ -445,24 +445,33 @@
     wrongCounts[i]++;
     T.track('cg_entry_check', { puzzle: PUZZLE_NAME, entry: i + 1, correct: false, mode, attempt: wrongCounts[i] });
     renderEntry(i);
+    save();
     const card = document.querySelector('[data-entry="' + i + '"]');
     card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
     if (!quiet) showToast('Not quite \u2014 try again', entryMsg(i), 'bad');
     return 'wrong';
   }
 
-  function checkAll(fromEnter) {
-    let right = 0, bad = 0, firstBad = -1;
+  function checkAll() {
+    let right = 0;
+    const badList = [];
     ENTRIES.forEach((e, i) => {
       const r = checkEntry(i, true);
       if (r === 'right') right++;
-      if (r === 'wrong') { bad++; if (firstBad < 0) firstBad = i; }
+      if (r === 'wrong') { badList.push(i); showToast('Not quite \u2014 try again', entryMsg(i), 'bad'); }
     });
+    const bad = badList.length, firstBad = bad ? badList[0] : -1;
+    const which = 'check ' + badList.map(i => '#' + (i + 1)).join(', ');
     if (!right && !bad) showToast('Fill in a whole answer, then check', 'check-msg');
     else if (!bad)      showToast(right === 1 ? 'That answer is right!' : 'All ' + right + ' are right!', 'check-msg', 'good');
-    else if (!right)    showToast(bad === 1 ? 'That answer isn\u2019t right \u2014 try again' : bad + ' answers aren\u2019t right \u2014 try again', 'check-msg', 'bad');
-    else                showToast(right + ' right, ' + bad + ' not right yet', 'check-msg', 'bad');
-    if (firstBad >= 0) $('in-' + firstBad).focus({ preventScroll: !fromEnter });
+    else if (!right)    showToast('Not right yet \u2014 ' + which, 'check-msg', 'bad');
+    else                showToast(right + ' right \u2014 ' + which, 'check-msg', 'bad');
+    if (firstBad >= 0) {
+      const inp = $('in-' + firstBad);
+      inp.focus({ preventScroll: true });
+      // 'center' keeps the clue clear of the sticky nav bar.
+      document.querySelector('[data-entry="' + firstBad + '"]').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
     renderHardControls();
     if (firstBad < 0 && solved.every(Boolean) && !connSolved) focusConnArea();
   }
@@ -635,6 +644,7 @@
     connWrongCount++;
     T.track('cg_connection_check', { puzzle: PUZZLE_NAME, correct: false, mode, attempt: connWrongCount });
     renderConnBoxes();
+    save();
     const bx = $('conn-boxes');
     bx.classList.remove('shake'); void bx.offsetWidth; bx.classList.add('shake');
     showToast('Not quite \u2014 keep unscrambling!', 'conn-msg', 'bad');
@@ -698,8 +708,10 @@
       ? 'Easy: answers and the connection are checked as soon as they\u2019re full.'
       : 'Hard: answers are checked when you tap Check answers; the connection when you tap Check.';
     if (mode === 'hard') {
-      ENTRIES.forEach((e, i) => { if (wrong[i]) { wrong[i] = false; renderEntry(i); } });
-      if (connWrong) { connWrong = false; renderConnBoxes(); }
+      if (!restoring) {
+        ENTRIES.forEach((e, i) => { if (wrong[i]) { wrong[i] = false; renderEntry(i); } });
+        if (connWrong) { connWrong = false; renderConnBoxes(); }
+      }
     } else {
       ENTRIES.forEach((e, i) => { if (!wrong[i]) checkEntry(i, true); });
     }
@@ -716,6 +728,7 @@
         v: 1, mode, solved: solved.slice(),
         typed: ENTRIES.map((e, i) => solved[i] ? '' : $('in-' + i).value),
         bank: bank.map(t => t.ch), conn: connInput.value, connSolved,
+        wrong: wrong.slice(), connWrong,
       }));
     } catch (e) {}
   }
@@ -725,7 +738,11 @@
     if (!d || d.v !== 1 || !Array.isArray(d.solved)) return 'easy';
     ENTRIES.forEach((e, i) => {
       if (d.solved[i] === true) solved[i] = true;
-      else if (d.typed && typeof d.typed[i] === 'string') $('in-' + i).value = cleanLetters(d.typed[i]).slice(0, e.word.length);
+      else if (d.typed && typeof d.typed[i] === 'string') {
+        const v = cleanLetters(d.typed[i]).slice(0, e.word.length);
+        $('in-' + i).value = v;
+        wrong[i] = Array.isArray(d.wrong) && d.wrong[i] === true && v.length === e.word.length && v !== e.word;
+      }
     });
     // Collected letters: use the saved order only if it matches the solved answers exactly.
     const letters = [];
@@ -734,7 +751,10 @@
     const same = saved.length === letters.length && saved.slice().sort().join('') === letters.slice().sort().join('');
     bank = (same ? saved : letters).map(ch => ({ ch, fresh: false }));
     if (d.connSolved === true) applyConnSolved();
-    else if (typeof d.conn === 'string') { connInput.value = cleanLetters(d.conn).slice(0, FINAL_FLAT.length); connPrev = connInput.value; }
+    else if (typeof d.conn === 'string') {
+      connInput.value = cleanLetters(d.conn).slice(0, FINAL_FLAT.length); connPrev = connInput.value;
+      connWrong = d.connWrong === true && connInput.value.length === FINAL_FLAT.length;
+    }
     return d.mode === 'hard' ? 'hard' : 'easy';
   }
 
@@ -749,12 +769,19 @@
   maybeComplete();
   restoring = false;
   save();
+  try {
+    if (sessionStorage.getItem(SAVE_KEY + '-reset')) {
+      sessionStorage.removeItem(SAVE_KEY + '-reset');
+      window.scrollTo(0, 0);
+      $('in-0').focus({ preventScroll: true });
+    }
+  } catch (e) {}
 
   $('mode-toggle').addEventListener('click', e => {
     const m = e.target.closest('[data-mode]')?.dataset.mode;
     if (m) setMode(m);
   });
-  $('btn-check-all').addEventListener('click', () => checkAll(false));
+  $('btn-check-all').addEventListener('click', () => checkAll());
   connInput.addEventListener('input', () => { setConn(connInput.value, true); afterConnChange(); });
   connInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); checkConnection(); } });
   $('conn-boxes').addEventListener('click', () => { if (!connSolved) connInput.focus(); });
@@ -782,12 +809,13 @@
   $('btn-reset').addEventListener('click', () => {
     const b = $('btn-reset');
     if (!resetTimer) {
-      b.textContent = 'Tap again to start over';
+      b.textContent = 'Press again to start over';
       resetTimer = setTimeout(() => { b.textContent = 'Start over'; resetTimer = null; }, 4000);
       return;
     }
-    try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+    try { localStorage.removeItem(SAVE_KEY); sessionStorage.setItem(SAVE_KEY + '-reset', '1'); } catch (e) {}
     restoring = true;   // don't re-save on the way out
+    try { history.scrollRestoration = 'manual'; } catch (e) {}
     location.reload();
   });
 
