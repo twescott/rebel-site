@@ -613,7 +613,12 @@
     selClue = i;
     render();
     if (kb) focusBank(0);
-    else if (window.innerWidth < 768) $('bank-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else {
+      // Bring the "Matching:" bar and the words back into view if they're off screen (any width).
+      const r = $('bank-card').getBoundingClientRect();
+      const navH = document.querySelector('nav').getBoundingClientRect().bottom;
+      if (r.top < navH || r.bottom > window.innerHeight) $('bank-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   }
 
   function onWord(k, kb) {
