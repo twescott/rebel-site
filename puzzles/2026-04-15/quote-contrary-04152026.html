@@ -686,9 +686,10 @@
         if (wrongBtn) wrongFlash(wrongBtn);
 
         hardSel[gIdx] = null;
-        if (slotI !== -1 && slotAssign[slotI]?.fromGroupIdx === gIdx) {
-          slotAssign[slotI] = null;
-          resetSlotBlank(slotI);
+        const placedI = slotAssign.findIndex(a => a?.fromGroupIdx === gIdx);
+        if (placedI !== -1) {
+          slotAssign[placedI] = null;
+          resetSlotBlank(placedI);
         }
         if (selPoolGIdx === gIdx) selPoolGIdx = null;
         document.querySelectorAll('#btns-' + gIdx + ' .word-btn').forEach(b => b.classList.remove('selected'));
