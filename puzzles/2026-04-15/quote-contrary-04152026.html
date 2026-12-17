@@ -30,6 +30,11 @@
 
     body { font-family: 'Inter', sans-serif; }
 
+    /* Visible focus ring on keyboard focus */
+    a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+      outline: 3px solid #f59e0b; outline-offset: 2px;
+    }
+
     /* ── Word buttons ───────────────────────────────────────────────────── */
     .word-btn {
       padding: 0.45rem 0.9rem;
@@ -67,7 +72,7 @@
 
     /* ── Difficulty badges ─────────────────────────────────────────────── */
     .diff-badge {
-      font-size: 0.6rem;
+      font-size: 0.75rem;
       font-weight: 700;
       letter-spacing: 0.08em;
       padding: 2px 8px;
@@ -84,8 +89,20 @@
       display: inline-flex;
       flex-direction: column;
       align-items: center;
+      justify-content: flex-end;
       gap: 3px;
+      padding-bottom: 6px;
     }
+    /* Blanks are buttons (Hard mode places words in them): full-size tap targets */
+    .q-btn {
+      min-width: 44px; min-height: 44px;
+      padding: 0 2px 6px;
+      background: none; border: 0; border-radius: 6px;
+      cursor: default;
+      touch-action: manipulation;
+    }
+    .q-btn.active { cursor: pointer; }
+    .q-btn.active:hover { background: #f1f5f9; }
     .q-word {
       font-family: 'Playfair Display', Georgia, serif;
       font-weight: 700;
@@ -178,7 +195,7 @@
     <div id="groups-container" class="space-y-3"></div>
 
     <!-- Completion (hidden until all solved) -->
-    <div id="completion" class="hidden"></div>
+    <div id="completion" class="hidden" tabindex="-1"></div>
 
   </main>
 
@@ -311,6 +328,7 @@
   const hardSel       = new Array(GROUPS.length).fill(null); // word selected per group
   const slotAssign    = new Array(QUOTE_WORDS.length).fill(null); // {word,fromGroupIdx} per slot
   let   selPoolGIdx   = null; // which pool chip is currently highlighted
+  let   completed     = false;
 
   // ── Helpers ────────────────────────────────────────────────────────────────
   function shuffle(arr) {
@@ -320,6 +338,11 @@
       [a[i], a[j]] = [a[j], a[i]];
     }
     return a;
+  }
+
+  function hideToast() {
+    clearTimeout(toastTimer);
+    document.getElementById('toast').classList.remove('show');
   }
 
   function showToast(msg, ms = 1800) {
@@ -369,7 +392,7 @@
     }
     const cb = document.getElementById('hard-check-btn');
     if (cb) {
-      cb.classList.toggle('hidden', mode !== 'hard');
+      cb.classList.toggle('hidden', mode !== 'hard' || completed);
       if (mode === 'hard') updateCheckBtn();
     }
   }
@@ -377,13 +400,10 @@
   function setMode(m) {
     if (m === mode) return;
     mode = m;
-    GROUPS.forEach((_, i) => {
-      if (solved[i]) return;
-      hardSel[i] = null;
-      document.querySelectorAll('#btns-' + i + ' .word-btn').forEach(b => b.classList.remove('selected'));
-    });
-    slotAssign.fill(null);
+    // Hard picks and placements are kept while in Easy and come back on return to Hard.
+    GROUPS.forEach((_, i) => renderGroupSel(i));
     selPoolGIdx = null;
+    hideToast();
     updateModeUI();
   }
 
@@ -391,26 +411,45 @@
   function buildQuote() {
     const container = document.getElementById('quote-display');
     container.innerHTML = '';
+    let blankNo = 0;
     QUOTE_WORDS.forEach((entry, i) => {
-      const slot = document.createElement('div');
-      slot.className = 'q-slot';
+      const slot = document.createElement(entry.given ? 'div' : 'button');
+      slot.className = 'q-slot' + (entry.given ? '' : ' q-btn');
       slot.id = 'slot-' + i;
+      if (!entry.given) {
+        slot.type = 'button';
+        slot.dataset.label = 'Quote blank ' + (++blankNo);
+      }
 
       const word = document.createElement('span');
       word.className = 'q-word ' + (entry.given ? 'given' : 'blank');
       word.textContent = entry.given ? entry.word : '\u00a0\u00a0';
 
-      const line = document.createElement('div');
+      const line = document.createElement(entry.given ? 'div' : 'span');
       line.className = 'q-underline ' + (entry.given ? 'given' : 'blank');
+      if (!entry.given) line.style.display = 'block';
 
       slot.appendChild(word);
       slot.appendChild(line);
-      if (!entry.given) slot.addEventListener('click', () => handleSlotClick(i));
+      if (!entry.given) slot.addEventListener('click', ev => handleSlotClick(i, ev.detail === 0));
       container.appendChild(slot);
     });
+    QUOTE_WORDS.forEach((entry, i) => { if (!entry.given) resetSlotBlank(i); });
   }
 
-  function handleSlotClick(slotI) {
+  function setSlotState(slotI, text, cls, interactive, label) {
+    const slot = document.getElementById('slot-' + slotI);
+    if (!slot) return;
+    slot.querySelector('.q-word').textContent    = text;
+    slot.querySelector('.q-word').className      = 'q-word ' + cls;
+    slot.querySelector('.q-underline').className = 'q-underline ' + cls;
+    slot.classList.toggle('active', interactive);
+    // Only Hard mode uses the blanks; elsewhere they're out of the Tab order.
+    slot.disabled = !interactive;
+    slot.setAttribute('aria-label', slot.dataset.label + ': ' + label);
+  }
+
+  function handleSlotClick(slotI, viaKeyboard) {
     if (mode !== 'hard') return;
     const entry = QUOTE_WORDS[slotI];
     if (entry.given || solved[entry.groupIdx]) return;
@@ -427,17 +466,21 @@
         slotAssign[prevSlotI] = null;
         resetSlotBlank(prevSlotI);
       }
+      const placedG = selPoolGIdx;
       slotAssign[slotI] = { word: hardSel[selPoolGIdx], fromGroupIdx: selPoolGIdx };
       selPoolGIdx = null;
       updateSlot(slotI);
       renderPool();
       updateCheckBtn();
+      if (viaKeyboard) focusAfterPlace(slotI, placedG);
     } else if (existing) {
       // Click a filled slot with nothing selected → return to pool
+      const g = existing.fromGroupIdx;
       slotAssign[slotI] = null;
       resetSlotBlank(slotI);
       renderPool();
       updateCheckBtn();
+      if (viaKeyboard) focusChip(g);
     }
     // Click empty slot with nothing selected → no-op
   }
@@ -445,26 +488,13 @@
   function updateSlot(slotI) {
     const entry = QUOTE_WORDS[slotI];
     if (entry.given || solved[entry.groupIdx]) return;
-    const slot = document.getElementById('slot-' + slotI);
-    if (!slot) return;
     const assign = slotAssign[slotI];
-    if (assign) {
-      slot.querySelector('.q-word').textContent    = assign.word;
-      slot.querySelector('.q-word').className      = 'q-word tentative';
-      slot.querySelector('.q-underline').className = 'q-underline tentative';
-      slot.style.cursor = 'pointer';
-    } else {
-      resetSlotBlank(slotI);
-    }
+    if (assign && mode === 'hard') setSlotState(slotI, assign.word, 'tentative', true, assign.word);
+    else resetSlotBlank(slotI);
   }
 
   function resetSlotBlank(slotI) {
-    const slot = document.getElementById('slot-' + slotI);
-    if (!slot) return;
-    slot.querySelector('.q-word').textContent    = '\u00a0\u00a0';
-    slot.querySelector('.q-word').className      = 'q-word blank';
-    slot.querySelector('.q-underline').className = 'q-underline blank';
-    slot.style.cursor = mode === 'hard' ? 'pointer' : 'default';
+    setSlotState(slotI, '\u00a0\u00a0', 'blank', mode === 'hard', 'empty');
   }
 
   function updateAllSlots() {
@@ -477,12 +507,7 @@
     QUOTE_WORDS.forEach((entry, i) => {
       if (entry.given || entry.groupIdx !== gIdx) return;
       slotAssign[i] = null;
-      const slot = document.getElementById('slot-' + i);
-      if (!slot) return;
-      slot.querySelector('.q-word').textContent    = entry.word;
-      slot.querySelector('.q-word').className      = 'q-word revealed';
-      slot.querySelector('.q-underline').className = 'q-underline revealed';
-      slot.style.cursor = 'default';
+      setSlotState(i, entry.word, 'revealed', false, entry.word);
     });
   }
 
@@ -497,7 +522,7 @@
     poolCard.id = 'word-pool';
     poolCard.style.cssText = 'background:#fff;border:2px solid #e2e8f0;border-radius:14px;padding:0.875rem 1rem;margin-bottom:0.75rem;display:none';
     poolCard.innerHTML =
-      '<p style="font-size:0.65rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#94a3b8;margin-bottom:0.5rem">' +
+      '<p style="font-size:0.75rem;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#94a3b8;margin-bottom:0.5rem">' +
         'Word Pool — pick a word, then click a quote slot to place it' +
       '</p>' +
       '<div id="pool-chips" style="display:flex;flex-wrap:wrap;gap:0.5rem;min-height:2rem"></div>';
@@ -508,10 +533,12 @@
     const poolCard = document.getElementById('word-pool');
     const chips    = document.getElementById('pool-chips');
     if (!poolCard || !chips) return;
-
-    if (mode !== 'hard') { poolCard.style.display = 'none'; return; }
+    const ae = document.activeElement;
+    const hadFocus = ae && ae.dataset && ae.dataset.pool !== undefined ? +ae.dataset.pool : null;
 
     chips.innerHTML = '';
+    if (mode !== 'hard') { poolCard.style.display = 'none'; return; }
+
     let hasAny = false;
 
     GROUPS.forEach((g, gIdx) => {
@@ -524,25 +551,46 @@
       chip.className = 'word-btn' + (isSelected ? ' selected' : '');
       chip.style.opacity = isAssigned ? '0.35' : '1';
       chip.textContent = hardSel[gIdx];
+      chip.dataset.pool = gIdx;
       chip.disabled = isAssigned;
+      chip.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+      if (isAssigned) chip.setAttribute('aria-label', hardSel[gIdx] + ', placed');
 
       if (!isAssigned) {
-        chip.addEventListener('click', () => {
+        chip.addEventListener('click', ev => {
           selPoolGIdx = (selPoolGIdx === gIdx) ? null : gIdx;
           renderPool();
-          // Update blank slot cursors to hint they're clickable
-          QUOTE_WORDS.forEach((entry, i) => {
-            if (!entry.given && !solved[entry.groupIdx] && !slotAssign[i]) {
-              const sl = document.getElementById('slot-' + i);
-              if (sl) sl.style.cursor = selPoolGIdx !== null ? 'pointer' : 'default';
-            }
-          });
+          // Keyboard: go straight to the first empty blank in the quote.
+          if (ev.detail === 0 && selPoolGIdx !== null) {
+            const s = QUOTE_WORDS.findIndex((e, i) => !e.given && !solved[e.groupIdx] && !slotAssign[i]);
+            if (s !== -1) document.getElementById('slot-' + s).focus();
+          }
         });
       }
       chips.appendChild(chip);
     });
 
     poolCard.style.display = hasAny ? 'block' : 'none';
+    if (hadFocus !== null && document.activeElement === document.body) focusChip(hadFocus);
+  }
+
+  function focusChip(gIdx) {
+    const chip = document.querySelector('#pool-chips [data-pool="' + gIdx + '"]:not(:disabled)')
+              || document.querySelector('#pool-chips .word-btn:not(:disabled)');
+    if (chip) chip.focus();
+  }
+
+  // After placing a word by keyboard: the next group still needing a pick,
+  // else Check Answers, else the next unplaced word.
+  function focusAfterPlace(slotI, from) {
+    for (let k = 1; k <= GROUPS.length; k++) {
+      const j = (from + k) % GROUPS.length;
+      if (!solved[j] && !hardSel[j]) { document.querySelector('#btns-' + j + ' .word-btn').focus(); return; }
+    }
+    const cb = document.getElementById('hard-check-btn');
+    if (!cb.disabled) { cb.focus(); return; }
+    const next = document.querySelector('#pool-chips .word-btn:not(:disabled)');
+    if (next) next.focus(); else document.getElementById('slot-' + slotI).focus();
   }
 
   // ── Group cards ────────────────────────────────────────────────────────────
@@ -579,9 +627,9 @@
         btn.className = 'word-btn';
         btn.textContent = word;
         btn.dataset.word = word;
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', ev => {
           if (mode === 'easy') handleClickEasy(gIdx, word, btn);
-          else                 handleClickHard(gIdx, word);
+          else                 handleClickHard(gIdx, word, ev.detail === 0);
         });
         btnWrap.appendChild(btn);
       });
@@ -636,7 +684,7 @@
   }
 
   // ── Hard mode: select from group → pool → place in quote slot ─────────────
-  function handleClickHard(gIdx, word) {
+  function handleClickHard(gIdx, word, viaKeyboard) {
     if (solved[gIdx]) return;
 
     // Changing selection: clear old word's slot assignment
@@ -650,12 +698,26 @@
     }
 
     hardSel[gIdx] = word;
-    document.querySelectorAll('#btns-' + gIdx + ' .word-btn').forEach(b => {
-      b.classList.toggle('selected', b.dataset.word === word);
-    });
-
+    renderGroupSel(gIdx);
+    // Keyboard: pick up the word and go straight to the first empty blank.
+    const placed = slotAssign.some(a => a?.fromGroupIdx === gIdx);
+    const blank  = QUOTE_WORDS.findIndex((e, i) => !e.given && !solved[e.groupIdx] && !slotAssign[i]);
+    if (viaKeyboard && !placed && blank !== -1) selPoolGIdx = gIdx;
     renderPool();
     updateCheckBtn();
+    if (viaKeyboard) {
+      if (selPoolGIdx === gIdx) document.getElementById('slot-' + blank).focus();
+      else focusChip(gIdx);
+    }
+  }
+
+  function renderGroupSel(gIdx) {
+    document.querySelectorAll('#btns-' + gIdx + ' .word-btn').forEach(b => {
+      const on = mode === 'hard' && !solved[gIdx] && b.dataset.word === hardSel[gIdx];
+      b.classList.toggle('selected', on);
+      if (mode === 'hard' && !solved[gIdx]) b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      else b.removeAttribute('aria-pressed');
+    });
   }
 
   function doHardCheck() {
@@ -692,19 +754,28 @@
           resetSlotBlank(placedI);
         }
         if (selPoolGIdx === gIdx) selPoolGIdx = null;
-        document.querySelectorAll('#btns-' + gIdx + ' .word-btn').forEach(b => b.classList.remove('selected'));
+        renderGroupSel(gIdx);
       }
     });
 
     if (anyWrong) showToast('Some selections were wrong — try again');
     renderPool();
     updateCheckBtn();
+    // Keyboard: Check Answers is now disabled, so go to the first group to fix.
+    if (anyWrong && document.activeElement === document.getElementById('hard-check-btn')) {
+      const first = GROUPS.findIndex((_, i) => !solved[i]);
+      document.querySelector('#btns-' + first + ' .word-btn').focus();
+    }
   }
 
   // ── Solve group (shared by both modes) ────────────────────────────────────
   function solveGroup(gIdx) {
     solved[gIdx] = true;
     solvedCount++;
+    hardSel[gIdx] = null;
+    if (selPoolGIdx === gIdx) selPoolGIdx = null;
+    // A Hard pick kept from before an Easy solve no longer holds a blank.
+    slotAssign.forEach((a, s) => { if (a?.fromGroupIdx === gIdx) { slotAssign[s] = null; updateSlot(s); } });
 
     const card = document.getElementById('card-' + gIdx);
     const btns = document.querySelectorAll('#btns-' + gIdx + ' .word-btn');
@@ -713,6 +784,8 @@
     card.classList.add('solved');
     btns.forEach(btn => {
       btn.disabled = true;
+      btn.classList.remove('selected');
+      btn.removeAttribute('aria-pressed');
       btn.classList.add(btn.dataset.word === g.contrary ? 'correct' : 'decoy');
     });
 
@@ -727,11 +800,20 @@
     const praise = { easy: 'Nice!', medium: 'Well done!', hard: 'Impressive!' };
     showToast(praise[g.difficulty] || 'Correct!');
 
-    if (solvedCount === GROUPS.length) setTimeout(showCompletion, 700);
+    if (solvedCount === GROUPS.length) {
+      // Nothing left to check: hide Check Answers now.
+      completed = true;
+      const cb = document.getElementById('hard-check-btn');
+      const hadFocus = document.activeElement === cb;
+      cb.classList.add('hidden');
+      setTimeout(() => showCompletion(hadFocus), 700);
+    }
   }
 
   // ── Completion ─────────────────────────────────────────────────────────────
-  function showCompletion() {
+  function showCompletion(moveFocus) {
+    // The last "Correct!" is done; don't leave it over the completed puzzle.
+    hideToast();
     T.track('qc_complete', {
       puzzle: 'Quote Contrary 04152026',
       seconds: Math.round((Date.now() - _qcT0) / 1000),
@@ -750,6 +832,7 @@
         '<p class="text-lg font-semibold mb-1">\uD83C\uDF89 Puzzle complete!<\/p>' +
         '<p class="text-sky-100 text-sm">Like this puzzle? Come play at Trivia Night!<\/p>' +
       '<\/div>';
+    if (moveFocus || document.activeElement === document.body) comp.focus({ preventScroll: true });
   }
 
   // ── Init ───────────────────────────────────────────────────────────────────
