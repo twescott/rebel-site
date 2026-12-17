@@ -46,19 +46,21 @@
     /* Laid out by script; it always fits the card's width. */
     .tree { position: relative; width: 100%; margin: 0 auto; }
     .tree svg { position: absolute; left: 0; top: 0; z-index: 0; overflow: visible; }
-    .tree line { stroke: #9aa6b2; stroke-width: 1.5; }
-    .tree line.hot { stroke: #1e3a5f; stroke-width: 3; }
+    .tree polyline { fill: none; stroke: #9aa6b2; stroke-width: 1.5; stroke-linejoin: round; }
+    .tree polyline.hot { stroke: #1e3a5f; stroke-width: 3; }
+    /* Row labels sit in a column left of the pyramid (wide screens only), clear of the lines. */
     .rlabel {
-      position: absolute; left: 0; z-index: 1;
-      font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: .75rem; line-height: 1rem;
-      color: #57534e; background: rgba(255,255,255,.88); padding: 0 .25rem; border-radius: 3px; white-space: nowrap;
+      position: absolute; left: 0; z-index: 1; display: flex; align-items: center;
+      font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 12px; line-height: 1.25;
+      color: #57534e;
     }
     .node {
       position: absolute; z-index: 1;
       display: flex; align-items: center; justify-content: center; text-align: center;
-      padding: 2px; border-radius: 6px; border: 2px solid #1e3a5f; background: #fbfaf8; color: #1c1917;
-      font-weight: 600; line-height: 1.1; letter-spacing: -.01em;
-      overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto;
+      padding: 3px; border-radius: 6px; border: 2px solid #1e3a5f; background: #fbfaf8; color: #1c1917;
+      font-weight: 600; line-height: 1.15;
+      /* Break only between words, or at a syllable with a visible hyphen (soft hyphens from PUZZLE.breaks). */
+      overflow-wrap: normal; word-break: normal; hyphens: manual; -webkit-hyphens: manual;
       overflow: hidden;
     }
     .node.apex  { background: #1e3a5f; color: #fff; font-weight: 700; }
@@ -145,7 +147,7 @@
     <p class="text-blue-100 text-sm">By Rebel's Dad</p>
   </header>
 
-  <main class="max-w-xl mx-auto px-4 py-5 space-y-4">
+  <main class="max-w-xl md:max-w-3xl mx-auto px-4 py-5 space-y-4">
 
     <!-- Instructions (wording from the printable; filled in from PUZZLE below) -->
     <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-800 leading-relaxed">
@@ -352,6 +354,17 @@
       movie: ['Bombshell (2019)', 'Footloose (1984)', 'Gladiator (2000)', 'Jurassic Park (1993)', 'Silver Linings Playbook (2012)',
               'The First Wives Club (1996)', 'The Matrix (1999)', 'Titanic (1997)'],
     },
+    // Syllable breaks (shown with a hyphen) for words too long for a box on a narrow screen.
+    breaks: {
+      Footloose: 'Foot|loose', Bombshell: 'Bomb|shell', Gladiator: 'Gladi|ator', Jurassic: 'Juras|sic',
+      Silver: 'Sil|ver', Linings: 'Lin|ings', Playbook: 'Play|book', Prometheus: 'Pro|me|theus',
+      American: 'Amer|ican', Hustle: 'Hus|tle', Matrix: 'Ma|trix', Titanic: 'Ti|tan|ic', Wives: 'Wives',
+      Washington: 'Wash|ing|ton', Fassbender: 'Fass|ben|der', Jennifer: 'Jen|ni|fer', Lawrence: 'Law|rence',
+      Charlize: 'Char|lize', Longoria: 'Lon|go|ria', Michelle: 'Mi|chelle', 'Penélope': 'Pe|né|lo|pe',
+      Michael: 'Mi|chael', Jessica: 'Jes|si|ca', Lithgow: 'Lith|gow', Kidman: 'Kid|man', Bradley: 'Brad|ley',
+      Theron: 'The|ron', Roberts: 'Rob|erts', Midler: 'Mid|ler', Tucker: 'Tuck|er', Cooper: 'Coo|per',
+      Sleepless: 'Sleep|less', Seattle: 'Se|at|tle', Kinnear: 'Kin|near', Wilson: 'Wil|son',
+    },
     // The printable's worked example (all boxes filled; `shaded` is drawn like a given).
     example: {
       labels: ['This actor…', '…starred in these movies…', '…that also starred these actors…'],
@@ -461,13 +474,24 @@
   function clearAllMsgs() { ['pair-msg', 'tree-msg', 'check-msg'].forEach(clearMsg); }
 
   // ── Pyramid drawing (shared by the puzzle and the example) ─────────────────
-  // Builds rows, labels, lines and box elements; makeBox(t, i, text) returns the element for a box.
-  function buildTree(host, spec, makeBox) {
+  // opts.makeBox(t, i, v) returns a box element; opts.textOf(t, i) its current text;
+  // opts.cands(t) every text that can appear in row t (sizes the row); opts.gutter(W) the label column.
+  const MIN_FONT = 12;
+  const measurer = document.createElement('div');
+  measurer.className = 'node';
+  Object.assign(measurer.style, { position: 'absolute', visibility: 'hidden', left: '-9999px', top: '0', height: 'auto' });
+  const wordMeasurer = document.createElement('span');
+  Object.assign(wordMeasurer.style, { position: 'absolute', visibility: 'hidden', left: '-9999px', top: '0', whiteSpace: 'nowrap', fontWeight: '700' });
+  document.body.append(measurer, wordMeasurer);
+  const wordWidth = (w, fs) => { wordMeasurer.style.fontSize = fs + 'px'; wordMeasurer.textContent = w; return wordMeasurer.getBoundingClientRect().width; };
+  const softBreak = w => (PUZZLE.breaks && PUZZLE.breaks[w] || w).replace(/\|/g, '­');
+
+  function buildTree(host, spec, opts) {
     host.innerHTML = '';
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('aria-hidden', 'true');
     host.appendChild(svg);
-    const lines = spec.edges.map(() => { const l = document.createElementNS(svg.namespaceURI, 'line'); svg.appendChild(l); return l; });
+    const lines = spec.edges.map(() => { const l = document.createElementNS(svg.namespaceURI, 'polyline'); svg.appendChild(l); return l; });
     const labels = [], boxes = [];
     spec.tiers.forEach((row, t) => {
       const g = document.createElement('div');
@@ -479,49 +503,89 @@
       lab.textContent = spec.labels[t];
       g.appendChild(lab);
       labels.push(lab);
-      boxes.push(row.map((v, i) => { const el = makeBox(t, i, v); g.appendChild(el); return el; }));
+      boxes.push(row.map((v, i) => { const el = opts.makeBox(t, i, v); g.appendChild(el); return el; }));
       host.appendChild(g);
     });
-    const tree = { host, spec, svg, lines, labels, boxes };
+    const tree = { host, spec, opts, svg, lines, labels, boxes, fs: 13, inner: [] };
+    // Text as shown in a box of row t: whole words; a word too wide for the box gets its syllable breaks.
+    tree.fit = (t, text) => text.split(' ').map(w => wordWidth(w, tree.fs) > tree.inner[t] ? softBreak(w) : w).join(' ');
+    tree.setText = (t, i) => {
+      const el = boxes[t][i], txt = tree.fit(t, opts.textOf(t, i));
+      (el.querySelector('.ntxt') || el).textContent = txt;
+    };
     layoutTree(tree);
-    if (window.ResizeObserver) new ResizeObserver(() => layoutTree(tree)).observe(host);
-    else window.addEventListener('resize', () => layoutTree(tree));
+    const again = () => layoutTree(tree);
+    if (window.ResizeObserver) new ResizeObserver(again).observe(host); else window.addEventListener('resize', again);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(again);
     return tree;
   }
 
-  // Each row is spread evenly across the card (same left-to-right order as the printable, so
-  // no new crossings), which keeps the widest row's boxes as wide as possible on a phone.
+  // Rows are spread evenly across the pyramid (the printable's left-to-right order, so no new
+  // crossings). A row too crowded for its words splits into two offset sub-rows (alternate boxes
+  // drop down), and lines to and from the lower boxes run straight down through the gaps.
   const rowX = (n, i) => (i + 0.5) / n;
   function layoutTree(tree) {
-    const { host, spec, svg, lines, labels, boxes } = tree;
+    const { host, spec, opts, svg, lines, labels, boxes } = tree;
     const W = host.clientWidth;
     if (!W) return;
+    const gutter = opts.gutter(W);
+    const TW = W - gutter;
+    const fs = tree.fs = TW >= 480 ? 13 : MIN_FONT;
+    const PADX = 10;                                        // border + padding, both sides
     const maxN = Math.max(...spec.tiers.map(r => r.length));
-    const cell = Math.min(W / maxN, 150);              // don't spread wider than needed
-    const used = cell * maxN, x0 = (W - used) / 2;
-    const X = (t, i) => x0 + used * rowX(spec.tiers[t].length, i);
-    // Each row's boxes are as wide as its own spacing allows; all rows share one height.
-    const bwOf = t => Math.min(132, Math.floor(used / spec.tiers[t].length - 3));
-    const minBw = Math.min(...spec.tiers.map((r, t) => bwOf(t)));
-    const bh = minBw < 60 ? 66 : minBw < 80 ? 58 : 50;
-    const labH = 16, gap = 18, rowH = labH + bh + gap;
-    labels.forEach((lab, t) => { lab.style.top = (t * rowH) + 'px'; lab.style.left = '2px'; });
+    const cell = Math.min(TW / maxN, 160);
+    const used = cell * maxN, x0 = gutter + (TW - used) / 2;
+    const nT = spec.tiers.length, GAP = 30, SUB = 10, CLEAR = 10;   // CLEAR: room beside a line passing between boxes
+    const stag = [], bw = [], bh = [], top = [], bottom = [], xs = [];
+    const X = (t, i) => xs[t][i];
+    let y = 0;
+    for (let t = 0; t < nT; t++) {
+      const n = spec.tiers[t].length, s = used / n;
+      const cands = opts.cands(t);
+      const needW = Math.max(...cands.flatMap(c => c.split(' ')).map(w => wordWidth(w, fs))) + PADX + 2;
+      const single = Math.min(150, Math.floor(s - 4));
+      stag[t] = n > 2 && single < needW;
+      if (stag[t]) {
+        // Boxes edge to edge across the row; same-sub-row neighbours leave room for a line between them.
+        bw[t] = Math.min(150, Math.floor((2 * used - 2 * CLEAR * (n - 1)) / (n + 1)));
+        const d = (used - bw[t]) / (n - 1);
+        xs[t] = spec.tiers[t].map((v, i) => x0 + bw[t] / 2 + i * d);
+      } else {
+        bw[t] = single;
+        xs[t] = spec.tiers[t].map((v, i) => x0 + used * rowX(n, i));
+      }
+      tree.inner[t] = bw[t] - PADX;
+      // Height: the tallest text this row can hold.
+      measurer.style.width = bw[t] + 'px'; measurer.style.fontSize = fs + 'px';
+      let h = 48;
+      cands.forEach(c => { measurer.textContent = tree.fit(t, c); h = Math.max(h, Math.ceil(measurer.scrollHeight) + 2); });
+      bh[t] = h;
+      top[t] = y;
+      bottom[t] = y + (stag[t] ? 2 * h + SUB : h);
+      y = bottom[t] + GAP;
+    }
+    const H = y - GAP;
+    const boxTop = (t, i) => top[t] + (stag[t] && i % 2 ? bh[t] + SUB : 0);
+    labels.forEach((lab, t) => {
+      lab.style.display = gutter ? '' : 'none';
+      Object.assign(lab.style, { top: top[t] + 'px', height: (bottom[t] - top[t]) + 'px', width: (gutter - 10) + 'px' });
+    });
     boxes.forEach((row, t) => row.forEach((el, i) => {
-      const x = X(t, i), bw = bwOf(t);
       Object.assign(el.style, {
-        left: (x - bw / 2) + 'px', top: (t * rowH + labH) + 'px',
-        width: bw + 'px', height: bh + 'px',
-        fontSize: (bw < 52 ? 9.5 : bw < 64 ? 10 : bw < 80 ? 11 : 12.5) + 'px',
-        padding: bw < 52 ? '1px' : '2px', borderWidth: bw < 52 ? '1.5px' : '',
+        left: (X(t, i) - bw[t] / 2) + 'px', top: boxTop(t, i) + 'px',
+        width: bw[t] + 'px', height: bh[t] + 'px', fontSize: fs + 'px',
       });
+      tree.setText(t, i);
     }));
-    const H = spec.tiers.length * rowH - gap;
     host.style.height = H + 'px';
     svg.setAttribute('width', W); svg.setAttribute('height', H);
     spec.edges.forEach(([t1, i1, t2, i2], k) => {
-      const l = lines[k];
-      l.setAttribute('x1', X(t1, i1)); l.setAttribute('y1', t1 * rowH + labH + bh);
-      l.setAttribute('x2', X(t2, i2)); l.setAttribute('y2', t2 * rowH + labH);
+      const xp = X(t1, i1), xc = X(t2, i2);
+      const pts = [[xp, boxTop(t1, i1) + bh[t1]]];
+      if (stag[t1] && i1 % 2 === 0) pts.push([xp, bottom[t1]]);       // down between the lower boxes
+      pts.push([xc, top[t2]]);
+      if (stag[t2] && i2 % 2 === 1) pts.push([xc, boxTop(t2, i2)]);   // down between the upper boxes
+      lines[k].setAttribute('points', pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '));
     });
   }
 
@@ -546,7 +610,11 @@
       hl.appendChild(a);
     });
 
-    treeView = buildTree($('tree'), PUZZLE, (t, i, v) => {
+    treeView = buildTree($('tree'), PUZZLE, {
+      gutter: W => W >= 600 ? 140 : 0,
+      textOf: (t, i) => nodeName(nodeAt(t, i)),
+      cands: t => PUZZLE.tiers[t].filter(v => typeof v === 'string').concat(PUZZLE.bank[PUZZLE.tierKind[t]].filter(() => PUZZLE.tiers[t].some(v => typeof v !== 'string'))),
+      makeBox: (t, i, v) => {
       const k = nodeAt(t, i), n = NODES[k];
       if (!n.blank) {
         const d = document.createElement('div');
@@ -562,16 +630,21 @@
       el.addEventListener('click', ev => onBox(b, ev.detail === 0));
       boxBtns[b] = el;
       return el;
-    });
+    } });
 
     if (PUZZLE.example) {
       const ex = PUZZLE.example;
       $('example-wrap').addEventListener('toggle', () => { if (exView) layoutTree(exView); });
-      var exView = buildTree($('example-tree'), ex, (t, i, v) => {
-        const d = document.createElement('div');
-        d.className = 'node ' + (t === 0 ? 'apex' : (ex.shaded || []).includes(v) ? 'given' : '');
-        d.textContent = v;
-        return d;
+      var exView = buildTree($('example-tree'), ex, {
+        gutter: W => W >= 420 ? 130 : 96,
+        textOf: (t, i) => ex.tiers[t][i],
+        cands: t => ex.tiers[t],
+        makeBox: (t, i, v) => {
+          const d = document.createElement('div');
+          d.className = 'node ' + (t === 0 ? 'apex' : (ex.shaded || []).includes(v) ? 'given' : '');
+          d.textContent = v;
+          return d;
+        },
       });
     } else $('example-wrap').classList.add('hidden');
 
@@ -629,7 +702,7 @@
       el.classList.toggle('bad', wrong[b] && !solved[b]);
       el.setAttribute('aria-pressed', selBox === b ? 'true' : 'false');
       el.setAttribute('aria-disabled', solved[b] ? 'true' : 'false');
-      el.querySelector('.ntxt').textContent = w >= 0 ? WORDS[w].text : '';
+      treeView.setText(NODES[k].t, NODES[k].i);
       const status = solved[b] ? 'right' : w < 0 ? 'empty' : wrong[b] ? 'not right' : '';
       const links = NEIGH[k].map(j => nodeName(j) || 'empty box').join(', ');
       el.setAttribute('aria-label', kindOne(NODES[k].kind) + ': ' + (w >= 0 ? WORDS[w].text : '') +
@@ -677,8 +750,8 @@
       const s = document.createElement('strong'); s.textContent = WORDS[selWord].text; el.append(s);
     } else if (selBox >= 0) {
       const k = BLANKS[selBox], w = place[selBox];
-      const head = line('', 'font-semibold text-[#1e3a5f]');
-      head.textContent = kindOne(NODES[k].kind) + (w >= 0 ? ': ' + WORDS[w].text : '');
+      // The row's label from the printable (on phones the pyramid has no room to show it).
+      line(PUZZLE.labels[NODES[k].t], 'font-serif italic text-[#1e3a5f]');
       line('Linked to ' + NEIGH[k].map(j => nodeName(j) || '(empty)').join(' · '), 'text-xs text-gray-500');
     } else if (!anyOpen) {
       el.textContent = 'All placed!';
@@ -853,7 +926,7 @@
   function score() { return solved.filter(Boolean).length; }
 
   function updateProgress() {
-    $('progress-label').textContent = score() + ' / ' + N + ' placed';
+    $('progress-label').textContent = place.filter(w => w >= 0).length + ' / ' + N + ' placed';
     $('score-display').textContent = score();
     $('hard-controls').classList.toggle('hidden', mode !== 'hard' || solved.every(Boolean));
   }
