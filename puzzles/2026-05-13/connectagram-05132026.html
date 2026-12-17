@@ -442,6 +442,7 @@
 
   function onEntryInput(i) {
     if (solved[i]) return;
+    clearMsg(entryMsg(i));
     const input = $('in-' + i);
     const v = cleanLetters(input.value).slice(0, ENTRIES[i].word.length);
     if (input.value !== v) input.value = v;
@@ -459,6 +460,7 @@
     if (v.length < e.word.length) return null;
     if (v === e.word) {
       solved[i] = true;
+      clearMsg(entryMsg(i));
       T.track('cg_entry_check', { puzzle: PUZZLE_NAME, entry: i + 1, correct: true, mode, wrong_attempts: wrongCounts[i] });
       collect(i);
       renderEntry(i);
@@ -818,12 +820,31 @@
   connInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); checkConnection(); } });
   $('conn-boxes').addEventListener('click', () => { if (!connSolved) connInput.focus(); });
   $('btn-conn-check').addEventListener('click', checkConnection);
+  // Typing while a collected letter has focus spells the connection, like tapping.
+  $('letter-bank').addEventListener('keydown', ev => {
+    if (connSolved || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.key === 'Backspace') {
+      ev.preventDefault();
+      if (connInput.value) { setConn(connInput.value.slice(0, -1), true); focusConnArea(); }
+      return;
+    }
+    if (!/^[a-zA-Z]$/.test(ev.key)) return;
+    ev.preventDefault();
+    const ch = ev.key.toUpperCase();
+    const used = usedTiles();
+    const k = bank.findIndex((t, j) => t.ch === ch && !used[j]);
+    if (k >= 0) { onTile(k); return; }
+    if (connInput.value.length >= FINAL_FLAT.length) { showToast('The connection is full \u2014 Check, Undo or Clear', 'conn-msg'); return; }
+    setConn(connInput.value + ch, true);
+    connInput.focus({ preventScroll: true });
+    afterConnChange();
+  });
   $('btn-undo').addEventListener('click', () => {
     if (connSolved || !undoStack.length) return;
     const prev = undoStack.pop();
     connInput.value = prev; connPrev = prev; connWrong = false; clearMsg('conn-msg');
     renderConnBoxes(); renderBank();
-    if ($('btn-undo').disabled && document.activeElement === document.body) $('btn-conn-check').focus({ preventScroll: true });
+    if ($('btn-undo').disabled) focusConnArea();
   });
   $('btn-clear').addEventListener('click', () => {
     if (connSolved || !connInput.value) return;
