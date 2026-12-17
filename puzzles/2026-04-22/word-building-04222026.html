@@ -32,15 +32,16 @@
 
     /* ── Building grid ─────────────────────────────────────────────────── */
     #wb-grid {
-      --c: min(34px, calc((100vw - 3.5rem) / 11));
+      --cw: 44px;   /* wide columns (shaded column, 1-letter spaces): always a full tap target */
+      --cn: clamp(22px, calc((min(100vw, 576px) - 2rem - 14px - 2 * var(--cw)) / 9), 44px);
       display: grid;
-      grid-template-columns: repeat(11, var(--c));
-      grid-auto-rows: var(--c);
+      grid-auto-rows: 44px;
       justify-content: center;
       row-gap: 3px;
     }
     .slot {
-      display: flex;
+      display: grid;
+      position: relative;
       border: 2px solid #334155;
       border-radius: 4px;
       background: #fff;
@@ -51,15 +52,16 @@
       touch-action: manipulation;
       transition: border-color .12s, box-shadow .12s;
     }
-    .slot.vertical { flex-direction: column; background: #d1d5db; border-color: #475569; }
+    .slot.vertical { background: #d1d5db; border-color: #475569; }
+    .slot:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; z-index: 2; }
     .slot .cell {
-      flex: 1;
+      min-width: 0;
       display: flex;
       align-items: center;
       justify-content: center;
       font-family: 'Courier New', ui-monospace, monospace;
       font-weight: 700;
-      font-size: calc(var(--c) * 0.52);
+      font-size: clamp(0.85rem, calc(var(--cn) * 0.55), 1.3rem);
       color: #1e293b;
       border-right: 1px dotted #94a3b8;
       transition: background .2s, color .2s;
@@ -92,8 +94,10 @@
       padding: 0;
     }
     .room:active:not(:disabled) { transform: scale(0.96); }
+    .room { min-width: 44px; min-height: 44px; justify-content: center; }
+    .room:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
     .room .cell {
-      width: 30px; height: 34px;
+      min-width: 30px; height: 44px; flex: 1;
       display: flex; align-items: center; justify-content: center;
       font-family: 'Courier New', ui-monospace, monospace;
       font-weight: 700; font-size: 1.05rem; color: #1e293b;
@@ -101,7 +105,7 @@
     }
     .room .cell:last-child { border-right: none; }
     .room.vertical { flex-direction: column; background: #d1d5db; border-color: #475569; }
-    .room.vertical .cell { border-right: none; border-bottom: 1px dotted #6b7280; }
+    .room.vertical .cell { border-right: none; border-bottom: 1px dotted #6b7280; width: 44px; height: 32px; flex: none; }
     .room.vertical .cell:last-child { border-bottom: none; }
     .room:hover:not(:disabled) { border-color: #1e3a5f; }
     .room.selected { border-color: #1e3a5f; background: #dbeafe; box-shadow: 0 0 0 3px #93c5fd; }
@@ -111,13 +115,16 @@
 
     /* ── Toast ─────────────────────────────────────────────────────────── */
     #toast {
-      position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
+      position: fixed; left: 50%; transform: translateX(-50%);
+      bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+      max-width: calc(100vw - 32px); text-align: center;
       background: #1f2937; color: #fff;
       padding: 9px 18px; border-radius: 8px;
       font-size: .85rem; font-weight: 500;
       opacity: 0; transition: opacity .2s; z-index: 300;
-      pointer-events: none; white-space: nowrap;
+      pointer-events: none;
     }
+    #toast.at-top { bottom: auto; top: 68px; }
     #toast.show { opacity: 1; }
 
     /* ── Completion ────────────────────────────────────────────────────── */
@@ -173,27 +180,27 @@
     <!-- Mode toggle -->
     <div>
       <div class="flex rounded-xl border border-gray-200 bg-white overflow-hidden shadow-sm" id="mode-toggle">
-        <button data-mode="easy" class="mode-btn flex-1 py-2 text-sm font-semibold transition-colors">Easy</button>
-        <button data-mode="hard" class="mode-btn flex-1 py-2 text-sm font-semibold transition-colors border-l border-gray-200">Hard</button>
+        <button data-mode="easy" class="mode-btn flex-1 min-h-[44px] py-2 text-sm font-semibold transition-colors">Easy</button>
+        <button data-mode="hard" class="mode-btn flex-1 min-h-[44px] py-2 text-sm font-semibold transition-colors border-l border-gray-200">Hard</button>
       </div>
       <p id="mode-help" class="text-xs text-gray-400 text-center mt-1.5"></p>
     </div>
 
     <!-- Building -->
-    <div class="bg-white border border-gray-200 rounded-xl px-2 py-4">
+    <div class="bg-white border border-gray-200 rounded-xl px-1 py-4">
       <div class="flex items-center justify-between mb-3 px-2">
         <p class="text-xs font-semibold tracking-widest text-gray-400 uppercase">Building</p>
         <p id="progress-label" class="text-xs font-semibold text-gray-400">0 / 5 built</p>
       </div>
-      <div id="wb-grid" aria-label="Word Building grid"></div>
+      <div id="wb-grid" role="group" aria-label="Word Building grid"></div>
       <p id="theme-reveal" class="hidden mt-4 text-center text-sm text-gray-500">Hidden theme: <strong id="theme-word" class="font-serif text-lg text-[#1e3a5f] tracking-wide"></strong></p>
     </div>
 
     <!-- Controls -->
     <div class="flex gap-2" id="controls">
-      <button id="btn-undo"  class="flex-1 py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-700 hover:border-[#1e3a5f] disabled:opacity-40 disabled:cursor-not-allowed">Undo</button>
-      <button id="btn-clear" class="flex-1 py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-700 hover:border-[#1e3a5f] disabled:opacity-40 disabled:cursor-not-allowed">Clear</button>
-      <button id="btn-check" class="hidden flex-1 py-2.5 rounded-xl bg-[#1e3a5f] text-white text-sm font-semibold hover:bg-[#162d4a] disabled:opacity-50 disabled:cursor-not-allowed">Check</button>
+      <button id="btn-undo"  class="flex-1 min-h-[44px] py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-700 hover:border-[#1e3a5f] disabled:opacity-40 disabled:cursor-not-allowed">Undo</button>
+      <button id="btn-clear" class="flex-1 min-h-[44px] py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-700 hover:border-[#1e3a5f] disabled:opacity-40 disabled:cursor-not-allowed">Clear</button>
+      <button id="btn-check" class="hidden flex-1 min-h-[44px] py-2.5 rounded-xl bg-[#1e3a5f] text-white text-sm font-semibold hover:bg-[#162d4a] disabled:opacity-50 disabled:cursor-not-allowed">Check</button>
     </div>
 
     <!-- Room Bank -->
@@ -289,7 +296,7 @@
     </div>
   </footer>
 
-  <div id="toast"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
 
   <script>
   // ── Telemetry ─────────────────────────────────────────────────────────────
@@ -372,6 +379,23 @@
   });
   const slotById = Object.fromEntries(SLOTS.map(s => [s.id, s]));
   const NROWS = ROW_LAYOUT.length;
+  const NCOLS = 11;
+  // Columns holding the shaded column or a 1-letter space are full width (44px) so every
+  // space is a comfortable tap target on a phone; the other columns narrow to fit.
+  const WIDE_COLS = new Set([CENTER_COL]);
+  SLOTS.forEach(s => { if (!s.vertical && s.len === 1) WIDE_COLS.add(s.col); });
+  const colW = c => WIDE_COLS.has(c) ? 'var(--cw)' : 'var(--cn)';
+  // Human-readable position, for screen readers.
+  SLOTS.forEach(s => {
+    if (s.vertical) {
+      s.label = 'Shaded center column, rows ' + (s.row + 1) + ' to ' + (s.row + s.len) + ', ' + s.len + '-letter space';
+    } else {
+      const all = rowParts[s.row].left.concat(rowParts[s.row].right);
+      const side = rowParts[s.row].left.includes(s) ? 'left of' : 'right of';
+      s.label = 'Row ' + (s.row + 1) + ', ' + s.len + '-letter space ' + side + ' the shaded column' +
+                (all.length > 1 ? ' (' + (all.indexOf(s) + 1) + ' of ' + all.length + ' in this row)' : '');
+    }
+  });
 
   // ── State ──────────────────────────────────────────────────────────────────
   let mode        = 'easy';
@@ -393,6 +417,11 @@
   function showToast(msg, ms = 1800) {
     const el = document.getElementById('toast');
     el.textContent = msg;
+    // Messages sit at the bottom of the screen; if the grid is down there, use the top instead.
+    el.classList.remove('at-top');
+    const g = document.getElementById('wb-grid').getBoundingClientRect();
+    const t = el.getBoundingClientRect();
+    if (g.bottom > t.top - 8 && g.top < t.bottom + 8) el.classList.add('at-top');
     el.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('show'), ms);
@@ -408,7 +437,13 @@
     for (const s of p.right) { const t = slotText(s); if (!t) return null; out += t; }
     return out;
   }
-  function isLocked(s) { return solved || s.rows.every(r => confirmed[r]); }
+  // A solved row's spaces are locked. The shaded space locks once a row through it is solved
+  // and it holds the right room.
+  function isLocked(s) {
+    if (solved) return true;
+    if (!s.vertical) return confirmed[s.row];
+    return s.rows.some(r => confirmed[r]) && slotText(s) === THEME.substr(s.row, s.len);
+  }
 
   // Call after any placement change: drop stale right/wrong marks, auto-check in Easy.
   function afterChange() {
@@ -433,7 +468,6 @@
     }
     newlyRight.forEach(r => T.track('wb_row_check', { puzzle: PUZZLE_NAME, row: r + 1, correct: true,  mode, wrong_attempts: wrongCounts[r] }));
     newlyBad.forEach(r   => T.track('wb_row_check', { puzzle: PUZZLE_NAME, row: r + 1, correct: false, mode, attempt: wrongCounts[r] }));
-    if (newlyRight.length) undoStack = [];      // solved rows can't be undone
     shakeRows = newlyBad;
 
     const allDone = confirmed.every(Boolean);
@@ -495,11 +529,31 @@
     render();
   }
 
+  // Undo goes back through earlier moves; rooms in solved rows stay where they are.
   function onUndo() {
     if (solved || !undoStack.length) return;
-    placement = undoStack.pop();
-    selRoom = selSlot = null;
-    afterChange();
+    const keep = SLOTS.filter(s => placement[s.id] && isLocked(s)).map(s => [s.id, placement[s.id]]);
+    const key = pl => JSON.stringify(Object.keys(pl).sort().map(k => [k, pl[k]]));
+    const nowKey = key(placement);
+    let skipped = false;
+    while (undoStack.length) {
+      const snap = Object.assign({}, undoStack.pop());
+      const raw = key(snap);
+      keep.forEach(([sid, rid]) => {
+        Object.keys(snap).forEach(k => { if (snap[k] === rid) delete snap[k]; });
+        snap[sid] = rid;
+      });
+      if (key(snap) !== raw) skipped = true;
+      if (key(snap) !== nowKey) {
+        placement = snap;
+        selRoom = selSlot = null;
+        if (skipped) showToast('Solved rows stay put');
+        afterChange();
+        return;
+      }
+    }
+    showToast('Nothing left to undo \u2014 solved rows stay put');
+    render();
   }
 
   function onClear() {
@@ -534,9 +588,16 @@
 
   // ── Rendering ──────────────────────────────────────────────────────────────
   function render() {
+    // Remember keyboard focus so it survives the redraw.
+    const ae = document.activeElement;
+    const focusSlot = ae && ae.dataset ? ae.dataset.slot : null;
+    const focusRoom = ae && ae.dataset ? ae.dataset.room : null;
+    const placedInto = justPlaced;
+
     // Grid
     const grid = document.getElementById('wb-grid');
     grid.innerHTML = '';
+    grid.style.gridTemplateColumns = Array.from({ length: NCOLS }, (_, c) => colW(c)).join(' ');
     const selLen = selRoom ? roomById[selRoom].text.length : null;
     const selCenter = selRoom ? !!roomById[selRoom].center : null;
     SLOTS.forEach(s => {
@@ -544,6 +605,13 @@
       el.className = 'slot' + (s.vertical ? ' vertical' : '');
       el.dataset.slot = s.id;
       el.setAttribute('role', 'button');
+      el.tabIndex = 0;
+      if (s.vertical) {
+        el.style.gridTemplateRows = 'repeat(' + s.len + ', 1fr)';
+      } else {
+        el.style.gridTemplateColumns = Array.from({ length: s.len }, (_, k) =>
+          'calc(' + colW(s.col + k) + ' - ' + (4 / s.len).toFixed(3) + 'px)').join(' ');
+      }
       el.style.gridColumn = (s.col + 1) + ' / span ' + (s.vertical ? 1 : s.len);
       el.style.gridRow    = (s.row + 1) + ' / span ' + (s.vertical ? s.len : 1);
       const locked = isLocked(s);
@@ -564,9 +632,15 @@
         if (solved && s.vertical) { c.classList.add('theme'); c.style.animationDelay = (r * 0.12) + 's'; }
         el.appendChild(c);
       }
-      const label = txt ? 'Room ' + txt + (locked ? ' (built)' : ', tap to remove') : 'Empty space for ' + s.len + ' letter' + (s.len > 1 ? 's' : '');
-      el.setAttribute('aria-label', label);
+      let state;
+      if (txt) state = 'holds ' + txt.split('').join(' ') + (locked ? ', solved' : wrong[s.row] && !s.vertical ? ', not right' : ', press to remove');
+      else state = selRoom ? 'empty, press to place ' + roomById[selRoom].text : 'empty';
+      el.setAttribute('aria-label', s.label + ', ' + state);
+      if (selSlot === s.id) el.setAttribute('aria-pressed', 'true');
       el.addEventListener('click', () => onSlot(s.id));
+      el.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); onSlot(s.id); }
+      });
       grid.appendChild(el);
     });
     justPlaced = null;
@@ -580,13 +654,24 @@
       const used = isPlaced(room.id);
       b.className = 'room' + (room.center ? ' vertical' : '') + (used ? ' used' : '') + (selRoom === room.id ? ' selected' : '');
       b.disabled = used || solved;
-      b.setAttribute('aria-label', 'Room ' + room.text + (used ? ' (placed)' : ''));
+      b.dataset.room = room.id;
+      b.setAttribute('aria-label', (room.center ? 'Shaded room ' : 'Room ') + room.text.split('').join(' ') + (used ? ', placed' : ''));
+      b.setAttribute('aria-pressed', selRoom === room.id ? 'true' : 'false');
       for (const ch of room.text) {
         const c = document.createElement('span'); c.className = 'cell'; c.textContent = ch; b.appendChild(c);
       }
       b.addEventListener('click', () => onRoom(room.id));
       (room.center ? bc : br).appendChild(b);
     });
+
+    // Restore focus (a room that just got placed hands focus to its space).
+    let target = null;
+    if (focusSlot) target = grid.querySelector('[data-slot="' + focusSlot + '"]');
+    else if (focusRoom) {
+      target = document.querySelector('[data-room="' + focusRoom + '"]');
+      if (target && target.disabled && placedInto) target = grid.querySelector('[data-slot="' + placedInto + '"]');
+    }
+    if (target && !target.disabled) target.focus({ preventScroll: true });
 
     // Progress / controls / mode
     const built = confirmed.filter(Boolean).length;
