@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <base href="https://rebel-the-dog.com/">
+  <title>Mini Jeopardy! &bull; Rebel's Blog</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: { navy: '#1e3a5f', 'navy-dark': '#16304f' },
+          fontFamily: {
+            serif: ['Playfair Display', 'Georgia', 'serif'],
+            sans:  ['Inter', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="alternate" type="application/rss+xml" title="Rebel's Blog" href="feed.xml">
+  <style>
+    @keyframes shake   { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-5px)} 40%,80%{transform:translateX(5px)} }
+    @keyframes popIn   { 0%{transform:scale(0.6);opacity:0} 70%{transform:scale(1.1)} 100%{transform:scale(1);opacity:1} }
+    @keyframes fadeUp  { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+
+    body { font-family: 'Inter', sans-serif; }
+
+    /* Visible focus ring on every control */
+    a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+      outline: 3px solid #f59e0b; outline-offset: 2px;
+    }
+    .fb-chip:has(input:focus-visible) { outline: 3px solid #f59e0b; outline-offset: 2px; }
+
+    /* Leave room for the sticky nav and score bar when scrolling to something */
+    .mj-row, .mj-panel, .mj-result, #final-card, #completion, .msg { scroll-margin-top: calc(var(--nav-h, 56px) + 3rem); scroll-margin-bottom: 1rem; }
+
+    /* ── Sticky score bar ─────────────────────────────────────────────── */
+    #scorebar { position: sticky; top: var(--nav-h, 56px); z-index: 30; }
+
+    /* ── Board ─────────────────────────────────────────────────────────── */
+    /* Words never break mid-word; long clues wrap between words only. */
+    .mj-board, .mj-board * { overflow-wrap: normal; word-break: normal; hyphens: manual; -webkit-hyphens: manual; }
+    .mj-cats { display: none; }
+    .mj-row { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: .6rem; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+    .mj-row + .mj-row { margin-top: .75rem; }
+    .mj-rowhead { font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #1e3a5f; padding: .1rem .25rem .5rem; }
+    .mj-rowhead .sub { font-weight: 500; letter-spacing: 0; text-transform: none; color: #6b7280; }
+    .mj-clue {
+      display: flex; flex-direction: column; align-items: stretch; gap: .25rem; width: 100%;
+      min-height: 44px; text-align: left; padding: .55rem .7rem; border-radius: 10px;
+      border: 2px solid #cbd5e1; background: #f8fafc; color: #1c1917;
+      font-size: 15px; line-height: 1.35;
+      touch-action: manipulation; transition: background-color .12s, border-color .12s, opacity .12s;
+    }
+    .mj-clue + .mj-clue { margin-top: .5rem; }
+    .mj-clue:hover:not([aria-disabled="true"]) { border-color: #1e3a5f; }
+    .mj-cluecat { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #1e3a5f; }
+    .mj-cluecat .lead { font-weight: 500; letter-spacing: 0; text-transform: none; color: #6b7280; }
+    .mj-tag { font-size: 13px; font-weight: 700; }
+    .mj-tag:empty { display: none; }
+    .mj-clue.picked  { border-color: #1e3a5f; background: #eff6ff; box-shadow: 0 0 0 2px #1e3a5f; }
+    .mj-clue.blocked { opacity: .5; border-style: dashed; }
+    .mj-clue.done    { opacity: .6; }
+    .mj-clue.right   { opacity: 1; border-color: #16a34a; background: #f0fdf4; }
+    .mj-clue.wrong   { opacity: 1; border-color: #dc2626; background: #fef2f2; }
+    .mj-clue.right .mj-tag { color: #15803d; }
+    .mj-clue.wrong .mj-tag { color: #b91c1c; }
+    .mj-clue.blocked .mj-tag, .mj-clue.picked .mj-tag { color: #6b7280; font-weight: 600; }
+    .mj-clue.shake { animation: shake .35s ease; }
+
+    .mj-panel { margin-top: .5rem; }
+    .mj-form { background: #fefce8; border: 1px solid #fde68a; border-radius: 10px; padding: .6rem .7rem; }
+    .mj-q { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #92400e; margin-bottom: .35rem; }
+    .mj-line { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+    .mj-lead { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; color: #1e3a5f; font-size: 1rem; white-space: nowrap; }
+    .mj-inwrap { display: flex; align-items: center; gap: .3rem; flex: 1 1 10rem; min-width: 0; }
+    .mj-input {
+      flex: 1 1 auto; min-width: 0; min-height: 44px; width: 100%;
+      border: 2px solid #d6d3d1; border-radius: 8px; padding: 6px 10px;
+      font-size: 1rem; color: #1c1917; background: #fff;
+    }
+    .mj-input:focus { border-color: #1e3a5f; }
+    .mj-input:disabled { background: #f5f5f4; }
+    .mj-qmark { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; color: #1e3a5f; font-size: 1.1rem; }
+    .mj-submit { min-height: 44px; padding: 0 1rem; border-radius: 10px; background: #1e3a5f; color: #fff; font-size: .875rem; font-weight: 600; }
+    .mj-submit:hover:not(:disabled) { background: #162d4a; }
+    .mj-submit:disabled { opacity: .45; cursor: not-allowed; }
+    .mj-result { border-radius: 10px; padding: .55rem .7rem; font-size: 14px; line-height: 1.4; }
+    .mj-result.right { background: #f0fdf4; border: 1px solid #bbf7d0; color: #14532d; }
+    .mj-result.wrong { background: #fef2f2; border: 1px solid #fecaca; color: #7f1d1d; }
+    .mj-result .pts { font-weight: 700; animation: popIn .3s cubic-bezier(.17,.67,.35,1.3) both; display: inline-block; }
+
+    /* Wide screens: the printable's board — category columns, rows worth 1–4 points */
+    @media (min-width: 768px) {
+      .mj-cats, .mj-row { display: grid; grid-template-columns: 2.75rem repeat(4, minmax(0, 1fr)); gap: .5rem; }
+      .mj-cats { margin-bottom: .5rem; }
+      .mj-cat {
+        display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+        background: #1e3a5f; color: #fff; border-radius: 10px; padding: .45rem .4rem; min-height: 3.5rem;
+        font-size: 12.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; line-height: 1.2;
+      }
+      .mj-cat .lead { font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: #bae6fd; margin-top: .15rem; }
+      .mj-row { background: transparent; border: 0; box-shadow: none; padding: 0; }
+      .mj-rowhead { display: flex; align-items: center; justify-content: center; padding: 0; font-size: 13px; letter-spacing: 0; text-transform: none; }
+      .mj-rowhead .sub, .mj-rowhead .long { display: none; }
+      .mj-clue { font-size: 13.5px; line-height: 1.3; }
+      .mj-clue + .mj-clue { margin-top: 0; }
+      .mj-cluecat { display: none; }
+      .mj-panel { grid-column: 1 / -1; margin-top: 0; }
+      .mj-panel:empty { display: none; }
+    }
+    @media (max-width: 767px) { .mj-rowhead .short { display: none; } }
+
+    /* ── Final Jeopardy ───────────────────────────────────────────────── */
+    .fj-card { background: #1e3a5f; color: #fff; border-radius: 14px; padding: 1rem; }
+    .fj-chip { display: inline-flex; align-items: center; gap: .35rem; min-height: 32px; padding: .2rem .65rem; border-radius: 9999px; font-size: 14px; font-weight: 600; }
+    .fj-chip.right { background: #dcfce7; color: #14532d; }
+    .fj-chip.wrong { background: #fee2e2; color: #7f1d1d; }
+    .fj-chip.missed { background: rgba(255,255,255,.12); color: #e0f2fe; border: 1px dashed #7dd3fc; }
+    .fj-chip.new { animation: popIn .3s cubic-bezier(.17,.67,.35,1.3) both; }
+
+    /* ── Messages: shown in place, next to the part of the puzzle they're about ── */
+    .msg { font-size: .875rem; font-weight: 500; color: #374151; }
+    .msg.on { min-height: 1.3rem; margin-top: .4rem; }
+    .msg.bad { color: #b91c1c; }
+    .msg.good { color: #15803d; }
+    .fj-card .msg { color: #e0f2fe; }
+    .fj-card .msg.bad { color: #fecaca; }
+    .fj-card .msg.good { color: #bbf7d0; }
+
+    /* Hint links: full-size tap targets */
+    .hint-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 .5rem; }
+    details > summary { list-style: none; }
+    details > summary::-webkit-details-marker { display: none; }
+
+    .completion-card {
+      background: linear-gradient(135deg, #1e3a5f 0%, #2d5a9e 100%);
+      border-radius: 16px; padding: 1.75rem 1.25rem;
+      color: #fff; text-align: center;
+      animation: fadeUp .5s ease both;
+    }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+  <!-- Navigation -->
+  <nav class="bg-[#1e3a5f] sticky top-0 z-50 shadow-lg">
+    <div class="max-w-5xl mx-auto px-3 sm:px-5 min-h-[56px] sm:h-14 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 sm:gap-4">
+      <a href="" class="flex items-center min-h-[44px] sm:min-h-0 font-serif text-base sm:text-lg font-bold text-white hover:text-amber-200 transition-colors shrink-0">Rebel's Blog</a>
+      <div class="ml-auto flex items-center gap-0 sm:gap-2 text-xs sm:text-sm font-medium">
+        <a href="" class="flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-1 sm:px-3 py-1.5 rounded-md transition-colors text-sky-200 hover:text-white hover:bg-[#162d4a]">Home</a>
+        <a href="posts/" class="flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-1 sm:px-3 py-1.5 rounded-md transition-colors text-sky-200 hover:text-white hover:bg-[#162d4a]">Posts</a>
+        <a href="puzzles.html" class="flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-1 sm:px-3 py-1.5 rounded-md transition-colors text-white bg-[#0f2035]">Puzzles</a>
+        <a href="about.html" class="hidden sm:flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-1 sm:px-3 py-1.5 rounded-md transition-colors text-sky-200 hover:text-white hover:bg-[#162d4a]">About</a>
+        <a href="feed.xml" class="flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-2 py-1.5 text-sky-300 hover:text-orange-400 transition-colors" title="RSS Feed">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="19" r="3"/><path d="M4 4a16 16 0 0 1 16 16h-3A13 13 0 0 0 4 7V4z"/><path d="M4 11a9 9 0 0 1 9 9H10a6 6 0 0 0-6-6v-3z"/></svg>
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Header -->
+  <header class="bg-[#1e3a5f] text-white py-4 md:py-8 px-4 text-center">
+    <p id="hdr-date" class="text-sky-300 text-xs font-semibold tracking-widest uppercase mb-1"></p>
+    <h1 class="font-serif text-2xl md:text-4xl font-bold mb-1">Mini Jeopardy!</h1>
+    <p class="text-blue-100 text-sm">By Rebel's Dad</p>
+  </header>
+
+  <!-- Score (stays in view below the nav) -->
+  <div id="scorebar" class="bg-white/95 backdrop-blur border-b border-gray-200 shadow-sm">
+    <div class="max-w-xl md:max-w-3xl lg:max-w-4xl mx-auto px-4 py-1.5 flex items-center justify-between gap-3">
+      <p id="progress-label" class="text-xs font-semibold text-gray-500"></p>
+      <p class="text-xs font-semibold text-gray-500">Score <span id="score-display" class="text-[#1e3a5f] text-sm font-bold">0</span> <span class="text-gray-400">(best possible <span id="score-max"></span>)</span></p>
+    </div>
+  </div>
+
+  <main class="max-w-xl md:max-w-3xl lg:max-w-4xl mx-auto px-4 py-5 space-y-4">
+
+    <!-- Instructions (wording from the printable; filled in from PUZZLE below) -->
+    <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-800 leading-relaxed">
+      <div id="intro"></div>
+      <p id="howto" class="mt-2 text-amber-700/80 text-xs"></p>
+      <details id="example-wrap" class="mt-1">
+        <summary class="inline-flex items-center min-h-[44px] text-xs font-semibold text-[#1e3a5f] underline cursor-pointer">Example</summary>
+        <div id="example" class="bg-white border border-amber-200 rounded-lg p-3 mb-2 text-stone-700"></div>
+      </details>
+      <div id="hints" class="text-xs text-amber-700/80 flex flex-wrap items-center">
+        <span class="mr-1">Hints from this week's puzzles:</span>
+        <span id="hint-links" class="inline-flex items-center"></span>
+      </div>
+    </div>
+
+    <!-- The board: one section per row (on wide screens, laid out as the printable's grid) -->
+    <div id="board" class="mj-board">
+      <div id="cats" class="mj-cats" aria-hidden="true"></div>
+      <div id="rows"></div>
+    </div>
+
+    <!-- Final Jeopardy -->
+    <section id="final-card" class="fj-card" aria-labelledby="fj-cat" tabindex="-1">
+      <p id="fj-cat" class="text-center text-xs font-bold tracking-widest uppercase text-sky-300"></p>
+      <p id="fj-clue" class="font-serif text-lg md:text-xl font-bold text-center mt-1"></p>
+      <p id="fj-note" class="text-center text-xs text-sky-200 mt-1"></p>
+      <p id="fj-locked" class="text-center text-sm text-sky-100 mt-3"></p>
+      <form id="fj-form" class="mt-3 hidden" autocomplete="off">
+        <p class="text-xs text-sky-200 mb-1.5" id="fj-help">Enter one name at a time, or several separated by commas.</p>
+        <div class="mj-line">
+          <span id="fj-lead" class="mj-lead !text-white"></span>
+          <span class="mj-inwrap">
+            <input id="fj-input" class="mj-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" aria-describedby="fj-help">
+            <span class="mj-qmark !text-white" aria-hidden="true">?</span>
+          </span>
+          <button type="submit" id="fj-add" class="mj-submit !bg-amber-400 !text-[#1e3a5f] hover:!bg-amber-300">Add</button>
+        </div>
+        <p id="fj-msg" class="msg" aria-hidden="true"></p>
+      </form>
+      <div id="fj-list" class="flex flex-wrap gap-1.5 mt-3 empty:hidden" aria-label="Your hosts"></div>
+      <p id="fj-score" class="text-sm text-sky-100 mt-2 empty:hidden"></p>
+      <div id="fj-done-wrap" class="hidden mt-3 text-center">
+        <button id="fj-done" class="min-h-[44px] px-4 py-2 rounded-xl border-2 border-sky-200 text-sm font-semibold text-white hover:bg-white/10">I&rsquo;m done &mdash; show the hosts</button>
+      </div>
+      <div id="fj-reveal" class="hidden mt-3"></div>
+    </section>
+
+    <!-- Completion (hidden until finished) -->
+    <div id="completion" class="hidden" tabindex="-1"></div>
+
+    <div class="text-center">
+      <button id="btn-reset" class="min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold text-gray-500 underline hover:text-[#1e3a5f]">Start over</button>
+    </div>
+
+  </main>
+
+  <!-- ── Feedback ────────────────────────────────────────────────────────── -->
+  <style>
+  .fb-chip{cursor:pointer;display:inline-flex;align-items:center;min-height:44px;padding:.375rem .875rem;border:1.5px solid #d6d3d1;border-radius:9999px;font-size:.875rem;color:#57534e;transition:all .15s;user-select:none}
+  .fb-chip:has(input:checked){border-color:#1e3a5f;background:#1e3a5f;color:#fff}
+  .fb-chip:hover:not(:has(input:checked)){border-color:#1e3a5f;color:#1e3a5f}
+  </style>
+  <section id="puzzle-feedback" class="max-w-2xl mx-auto px-5 py-8 mt-2 border-t border-stone-200">
+    <h2 class="font-serif text-lg font-bold text-stone-800 mb-4">How&rsquo;d we do?</h2>
+    <form id="fb-form" action="https://formspree.io/f/__FORMSPREE_ID__" method="POST">
+      <input type="hidden" name="puzzle" value="Mini Jeopardy 07222026">
+      <input type="hidden" name="_subject" value="Puzzle Feedback: Mini Jeopardy 07222026">
+      <div class="mb-4">
+        <p class="text-sm font-medium text-stone-700 mb-2">Like this puzzle?</p>
+        <div class="flex gap-2 flex-wrap">
+          <label class="fb-chip"><input type="radio" name="liked" value="Yes" class="sr-only"><span>&#x1F44D; Yes</span></label>
+          <label class="fb-chip"><input type="radio" name="liked" value="Meh" class="sr-only"><span>&#x1F937; Meh</span></label>
+          <label class="fb-chip"><input type="radio" name="liked" value="No"  class="sr-only"><span>&#x1F44E; No</span></label>
+        </div>
+      </div>
+      <div class="mb-4">
+        <p class="text-sm font-medium text-stone-700 mb-2">How was the difficulty?</p>
+        <div class="flex gap-2 flex-wrap">
+          <label class="fb-chip"><input type="radio" name="difficulty" value="Too Easy"   class="sr-only"><span>Too Easy</span></label>
+          <label class="fb-chip"><input type="radio" name="difficulty" value="Just Right" class="sr-only"><span>Just Right</span></label>
+          <label class="fb-chip"><input type="radio" name="difficulty" value="Too Hard"   class="sr-only"><span>Too Hard</span></label>
+        </div>
+      </div>
+      <div id="fb-comment-wrap" style="max-height:0;overflow:hidden;transition:max-height .35s ease">
+        <div class="pb-4 px-1">
+          <textarea name="comment" placeholder="Anything else to add? (optional)" rows="3" tabindex="-1"
+            class="w-full border border-stone-300 rounded-lg px-3 py-2 text-sm text-stone-800 resize-none focus:outline-none focus:ring-2 focus:ring-[#1e3a5f]"></textarea>
+          <button type="submit" tabindex="-1"
+            class="mt-2 min-h-[44px] px-5 py-2 bg-[#1e3a5f] text-white rounded-lg text-sm font-medium hover:bg-[#162d4a] transition-colors">
+            Send feedback
+          </button>
+        </div>
+      </div>
+      <p id="fb-thanks" class="hidden text-sm text-green-700 font-medium mt-2">Thanks for the feedback! &#x1F43E;</p>
+    </form>
+    <p class="text-xs text-stone-400 mt-4">Like the puzzle? Buy Rebel&rsquo;s Dad or Rebel a drink or Pup Cup. Find a mistake? Rebel&rsquo;s Dad will buy you a drink (but Rebel would still prefer a Pup Cup).</p>
+  </section>
+  <script>
+  (function(){
+    var wrap = document.getElementById('fb-comment-wrap');
+    var opened = false;
+    function openForm(){
+      if(opened) return;
+      opened = true;
+      wrap.style.maxHeight = '300px';
+      wrap.querySelectorAll('textarea, button').forEach(function(el){ el.removeAttribute('tabindex'); });
+    }
+    document.querySelectorAll('#fb-form input[type="radio"]').forEach(function(r){
+      r.addEventListener('change', openForm);
+    });
+    var form = document.getElementById('fb-form');
+    form.addEventListener('submit', function(e){
+      e.preventDefault();
+      fetch(form.action, {method:'POST', body: new FormData(form), headers:{Accept:'application/json'}})
+        .then(function(){
+          document.getElementById('fb-thanks').classList.remove('hidden');
+          form.querySelector('button[type="submit"]').disabled = true;
+        })
+        .catch(function(){});
+    });
+  }());
+  </script>
+
+  <footer class="bg-[#1e3a5f] mt-12">
+    <div class="max-w-5xl mx-auto px-5 py-6 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <span class="font-serif text-sky-200 text-sm">&copy; 2026 Rebel's Blog</span>
+      <div class="flex items-center gap-4 text-sm">
+        <a href="feed.xml"   class="text-sky-300 hover:text-stone-300 transition-colors">RSS Feed</a>
+        <a href="about.html" class="text-sky-300 hover:text-stone-300 transition-colors">About</a>
+      </div>
+    </div>
+    <div class="border-t border-[#2d4f7a] text-center py-3">
+      <p class="text-sky-300 text-xs">This puzzle is licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" class="underline hover:text-white transition-colors">CC BY-SA 4.0</a>.</p>
+    </div>
+  </footer>
+
+  <div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
+  <script>
+  // ══ Puzzle content (word for word from the printable, rebel-puzzles/2026-07-22) ══
+  // To reuse for another week, change only this block.
+  //  cats:  the categories left to right; lead is the column's pre-printed "What is" / "Who is".
+  //         clues top to bottom; v = points.
+  //  a:     base64 (UTF-8) of JSON { ans, ok } so answers aren't readable in view-source.
+  //         ans = the answer as printed in the key; ok = accepted responses, compared after
+  //         dropping case, accents, punctuation, spaces, a typed lead ("what is", "who's"...)
+  //         and a leading "the"/"a"/"an". Forms of 6+ letters also accept one typo
+  //         (a letter added, dropped, changed or swapped); forms starting "=" must match exactly.
+  //         Encode with: btoa(unescape(encodeURIComponent(JSON.stringify({ ans, ok }))))
+  //  final: Final Jeopardy; each entry in hosts is encoded the same way.
+  const PUZZLE = {
+    name: 'Mini Jeopardy 07222026',
+    saveKey: 'rebel-mini-jeopardy-07222026',
+    date: 'July 22, 2026',
+    intro: 'Four categories, four clues each. Each clue is a Jeopardy <strong>“answer”</strong> — you supply the <strong>“question.”</strong> Rows are worth <strong>1, 2, 3, and 4 points</strong> top to bottom (harder as you go down). <strong>Pick ONE clue in each row</strong> — no two from the same category — and type the response as a question (each category is pre-led with its “Who is…?” / “What is…?”). Get it right: <strong>gain</strong> those points. Get it wrong: <strong>lose</strong> them. Then in <strong>Final Jeopardy</strong>, list every host you can: <strong>+1</strong> for each correct, <strong>−1</strong> for each wrong.',
+    howto: 'Tap a clue to pick it, then type your response. You can change your pick in a row until you submit.',
+    hints: [
+      { label: 'Crossword', href: 'https://rebel-the-dog.com/puzzles/2026-07-22/crossword-07222026.html' },
+      { label: 'Find It!',  href: 'https://rebel-the-dog.com/puzzles/2026-07-22/find-it-07222026.html' },
+    ],
+    cats: [
+      { name: 'DOGS', lead: 'What are', clues: [
+        { v: 1, clue: 'This vocal breed also serves as the University of Washington mascot', a: 'eyJhbnMiOiAiSHVza2llcyIsICJvayI6IFsiaHVza2llcyIsICJodXNreSIsICJzaWJlcmlhbiBodXNraWVzIiwgInNpYmVyaWFuIGh1c2t5Il19' },
+        { v: 2, clue: 'These racing dogs are known for moving fast without the help of buses', a: 'eyJhbnMiOiAiR3JleWhvdW5kcyIsICJvayI6IFsiZ3JleWhvdW5kcyIsICJncmV5aG91bmQiXX0=' },
+        { v: 3, clue: 'These rescuers use the catchphrase “No job too big, no pup too small!”', a: 'eyJhbnMiOiAidGhlIFBhdyBQYXRyb2wiLCAib2siOiBbInBhdyBwYXRyb2wiXX0=' },
+        { v: 4, clue: 'Originally called “Islands of the Dogs,” this vacation spot was likely named after monk seals.', a: 'eyJhbnMiOiAidGhlIENhbmFyeSBJc2xhbmRzIiwgIm9rIjogWyJjYW5hcnkgaXNsYW5kcyIsICJjYW5hcmllcyJdfQ==' },
+      ] },
+      { name: 'MOTHERS', lead: 'Who is', clues: [
+        { v: 1, clue: 'Bart, Maggie, and Lisa are children of this Springfield woman', a: 'eyJhbnMiOiAiTWFyZ2UgU2ltcHNvbiIsICJvayI6IFsibWFyZ2Ugc2ltcHNvbiIsICJtYXJqb3JpZSBzaW1wc29uIiwgIm1hcmdlIGJvdXZpZXIgc2ltcHNvbiIsICJtYXJqb3JpZSBib3V2aWVyIHNpbXBzb24iLCAiPW1hcmdlIiwgIj1tcnMgc2ltcHNvbiJdfQ==' },
+        { v: 2, clue: 'Hardly radioactive, this Nobel Prize winner was the wife and mother to other Nobel Prize winners', a: 'eyJhbnMiOiAiTWFyaWUgQ3VyaWUiLCAib2siOiBbIm1hcmllIGN1cmllIiwgIm1hZGFtZSBjdXJpZSIsICJtbWUgY3VyaWUiLCAibWFyaWUgc2tsb2Rvd3NrYSBjdXJpZSIsICJtYXJpYSBza2xvZG93c2thIGN1cmllIiwgIj1jdXJpZSJdfQ==' },
+        { v: 3, clue: 'Known as the father of the League of Nations, this president also signed the law establishing Mother’s Day as a United States holiday.', a: 'eyJhbnMiOiAiV29vZHJvdyBXaWxzb24iLCAib2siOiBbIndvb2Ryb3cgd2lsc29uIiwgInRob21hcyB3b29kcm93IHdpbHNvbiIsICJwcmVzaWRlbnQgd2lsc29uIiwgInByZXNpZGVudCB3b29kcm93IHdpbHNvbiIsICI9d2lsc29uIl19' },
+        { v: 4, clue: 'In Jewish myth, her children are said to be demons, but it was the child of her husband’s second wife who was the world’s first murderer.', a: 'eyJhbnMiOiAiTGlsaXRoIiwgIm9rIjogWyJsaWxpdGgiXX0=' },
+      ] },
+      { name: 'CANADA, EH?', lead: 'What is', clues: [
+        { v: 1, clue: 'Along with French, one of two official languages of Canada', a: 'eyJhbnMiOiAiRW5nbGlzaCIsICJvayI6IFsiZW5nbGlzaCIsICJlbmdsaXNoIGxhbmd1YWdlIl19' },
+        { v: 2, clue: 'This Scottish city shares its name with an upscale neighborhood in Ottawa and an island in the Nunavut Territory', a: 'eyJhbnMiOiAiRWRpbmJ1cmdoIiwgIm9rIjogWyJlZGluYnVyZ2giXX0=' },
+        { v: 3, clue: 'Once produced by the Ohio Art Company, this classic toy is now owned by Spin Master of Canada.', a: 'eyJhbnMiOiAiRXRjaCBBIFNrZXRjaCIsICJvayI6IFsiZXRjaCBhIHNrZXRjaCJdfQ==' },
+        { v: 4, clue: 'Heading for the tropics in this geological period 56 to 34 million years ago would have meant visiting Canada.', a: 'eyJhbnMiOiAidGhlIEVvY2VuZSBFcG9jaCIsICJvayI6IFsiZW9jZW5lIGVwb2NoIiwgImVvY2VuZSIsICJlb2NlbmUgcGVyaW9kIl19' },
+      ] },
+      { name: 'PEOPLE WHO HAVE NEVER BEEN IN MY KITCHEN', lead: 'Who is', clues: [
+        { v: 1, clue: 'Before moving to Seattle to start his own sitcom, this Psychologist was a regular at Cheers', a: 'eyJhbnMiOiAiRnJhc2llciBDcmFuZSIsICJvayI6IFsiZnJhc2llciBjcmFuZSIsICJkciBmcmFzaWVyIGNyYW5lIiwgImRvY3RvciBmcmFzaWVyIGNyYW5lIiwgIj1mcmFzaWVyIiwgIj1jcmFuZSIsICI9ZHIgY3JhbmUiXX0=' },
+        { v: 2, clue: 'Although he played a womanizer on Cheers, this actor has been married to Mary Steenburgen for more than 30 years', a: 'eyJhbnMiOiAiVGVkIERhbnNvbiIsICJvayI6IFsidGVkIGRhbnNvbiIsICJlZHdhcmQgZGFuc29uIiwgIj1kYW5zb24iXX0=' },
+        { v: 3, clue: 'This mailman, a regular at Cheers, had unexpected success on the game show Jeopardy, before losing it all on the final question.', a: 'eyJhbnMiOiAiQ2xpZmYgQ2xhdmluIiwgIm9rIjogWyJjbGlmZiBjbGF2aW4iLCAiY2xpZmZvcmQgY2xhdmluIiwgIj1jbGlmZiIsICI9Y2xhdmluIl19' },
+        { v: 4, clue: 'This actress made the illogical choice to let her Star Trek character be recast and instead joined the cast of Cheers after the departure of Shelley Long.', a: 'eyJhbnMiOiAiS2lyc3RpZSBBbGxleSIsICJvayI6IFsia2lyc3RpZSBhbGxleSIsICJraXJzdHkgYWxsZXkiLCAiPWFsbGV5Il19' },
+      ] },
+    ],
+    final: {
+      cat: 'FINAL JEOPARDY!',
+      lead: 'Who are',
+      clue: 'Official hosts of Jeopardy! since its inception in 1964',
+      note: 'Score +1 for each correct host you name · −1 for each incorrect one',
+      hosts: [
+        'eyJhbnMiOiAiQXJ0IEZsZW1pbmciLCAib2siOiBbImFydCBmbGVtaW5nIiwgImFydGh1ciBmbGVtaW5nIiwgIj1mbGVtaW5nIl19',
+        'eyJhbnMiOiAiQWxleCBUcmViZWsiLCAib2siOiBbImFsZXggdHJlYmVrIiwgImFsZXhhbmRlciB0cmViZWsiLCAiZ2VvcmdlIGFsZXhhbmRlciB0cmViZWsiLCAiPXRyZWJlayJdfQ==',
+        'eyJhbnMiOiAiTWlrZSBSaWNoYXJkcyIsICJvayI6IFsibWlrZSByaWNoYXJkcyIsICI9cmljaGFyZHMiXX0=',
+        'eyJhbnMiOiAiTWF5aW0gQmlhbGlrIiwgIm9rIjogWyJtYXlpbSBiaWFsaWsiLCAiPWJpYWxpayJdfQ==',
+        'eyJhbnMiOiAiS2VuIEplbm5pbmdzIiwgIm9rIjogWyJrZW4gamVubmluZ3MiLCAia2VubmV0aCBqZW5uaW5ncyIsICI9amVubmluZ3MiXX0=',
+      ],
+    },
+    // The printable's worked example (page 1): the three picks and how they scored.
+    example: {
+      title: 'Example — pick ONE per row, answer as a question (all “What is…?” here)',
+      cats: ['SEATTLE NEIGHBORHOODS', 'TECH COMPANIES', 'ELEMENTS'],
+      picks: [
+        { v: 1, cat: 'TECH COMPANIES', clue: 'It doesn’t take a Wonder Woman to order from this e-commerce giant', resp: 'What is eBay?', right: false },
+        { v: 2, cat: 'ELEMENTS', clue: 'Don’t slip! This yellow fruit is said to be a good source of potassium', resp: 'What is a banana?', right: true },
+        { v: 3, cat: 'SEATTLE NEIGHBORHOODS', clue: 'Strangely, the neighborhood named after this former US Secretary of State does not include Alaska St.', resp: 'What is Seward Park?', right: true },
+      ],
+      total: '3 − 1 + 2 = 4 pts',
+    },
+  };
+  // ══ End of puzzle content ══
+
+  // ── Telemetry ─────────────────────────────────────────────────────────────
+  const T = (function () {
+    const KEY  = '__POSTHOG_KEY__';
+    const HOST = 'https://us.i.posthog.com';
+    function uid() {
+      try {
+        let v = localStorage.getItem('_ruid');
+        if (!v) {
+          v = (typeof crypto !== 'undefined' && crypto.randomUUID)
+            ? crypto.randomUUID()
+            : Date.now().toString(36) + Math.random().toString(36).slice(2);
+          localStorage.setItem('_ruid', v);
+        }
+        return v;
+      } catch (e) { return 'anon'; }
+    }
+    return {
+      track: function (event, props) {
+        if (!KEY || KEY === '__POSTHOG_KEY__' || restoring) return;
+        try {
+          const payload = JSON.stringify({
+            api_key: KEY, event, distinct_id: uid(),
+            properties: Object.assign({}, props, { $current_url: location.href }),
+          });
+          if (navigator.sendBeacon) navigator.sendBeacon(HOST + '/capture/', payload);
+        } catch (e) {}
+      },
+    };
+  }());
+
+  // ── Model ──────────────────────────────────────────────────────────────────
+  const PUZZLE_NAME = PUZZLE.name;
+  const decode = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCodeAt(0))));
+  const CATS = PUZZLE.cats;
+  const NC = CATS.length;
+  const NR = Math.max(...CATS.map(c => c.clues.length));
+  const KEYS = CATS.map(c => c.clues.map(q => decode(q.a)));        // [cat][row] -> { ans, ok }
+  const HOSTS = PUZZLE.final.hosts.map(decode);
+  const val = r => CATS[0].clues[r].v;
+  const MAX_SCORE = CATS[0].clues.reduce((s, q) => s + q.v, 0) + HOSTS.length;
+
+  // ── Answer matching ────────────────────────────────────────────────────────
+  // Lower case, no accents, no punctuation; "&" reads as "and".
+  function norm(s) {
+    return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/gi, 'l').toLowerCase()
+      .replace(/&/g, ' and ').replace(/['’‘`´]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  // A response with any typed lead ("what is", "who's"...) and a leading article dropped, spaces removed.
+  function core(s) {
+    let n = norm(s);
+    n = n.replace(/^(?:(?:what|who) (?:is|are|was|were)|whats|whos|whore) /, '');
+    n = n.replace(/^(?:the|a|an) /, '');
+    return n.replace(/ /g, '');
+  }
+  // Edit distance with adjacent swaps, capped: returns true if a and b differ by at most one edit.
+  function oneEdit(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    const m = a.length, n = b.length;
+    const d = Array.from({ length: m + 1 }, (_, i) => Array.from({ length: n + 1 }, (_, j) => i ? (j ? 0 : i) : j));
+    for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) {
+      d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i-1] === b[j-2] && a[i-2] === b[j-1]) d[i][j] = Math.min(d[i][j], d[i-2][j-2] + 1);
+    }
+    return d[m][n] <= 1;
+  }
+  function matches(key, typed) {
+    const x = core(typed);
+    if (!x) return false;
+    return key.ok.some(f => {
+      const exact = f[0] === '=';
+      const k = core(exact ? f.slice(1) : f);
+      return k === x || (!exact && k.length >= 6 && oneEdit(k, x));
+    });
+  }
+
+  // ── State ──────────────────────────────────────────────────────────────────
+  // rows[r] = { pick: category or -1, resp: typed response once submitted (else null), right }
+  const rows = Array.from({ length: NR }, () => ({ pick: -1, resp: null, right: false }));
+  // Final Jeopardy entries: { text, host (index into HOSTS, or -1 if wrong) }
+  let fEntries = [];
+  let fDone = false;
+  let completed = false;
+  let restoring = true;
+  const t0 = Date.now();
+
+  const $ = id => document.getElementById(id);
+  const answered = r => rows[r].resp !== null;
+  const boardDone = () => rows.every((x, r) => answered(r));
+  const minus = n => n < 0 ? '−' + (-n) : '+' + n;
+  const rowPts = r => answered(r) ? (rows[r].right ? val(r) : -val(r)) : 0;
+  const finalPts = () => fEntries.reduce((s, e) => s + (e.host >= 0 ? 1 : -1), 0);
+  const score = () => rows.reduce((s, x, r) => s + rowPts(r), 0) + finalPts();
+  const fmtScore = n => n < 0 ? '−' + (-n) : String(n);
+  // Which row uses category c (picked or answered), other than row r; -1 if none.
+  const usedBy = (c, r) => rows.findIndex((x, j) => j !== r && x.pick === c);
+  const ptsWord = v => v + (v === 1 ? ' point' : ' points');
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  // ── Messages: written into a line right where the player is working, and kept in view ──
+  const msgTimers = new Map();
+  function showMsg(el, msg, kind, keep) {
+    el.textContent = msg;
+    el.classList.add('on');
+    el.classList.toggle('good', kind === 'good');
+    el.classList.toggle('bad', kind === 'bad');
+    $('sr-status').textContent = msg;
+    clearTimeout(msgTimers.get(el));
+    if (!keep) msgTimers.set(el, setTimeout(() => { el.textContent = ''; el.classList.remove('on'); }, 4500));
+    keepInView(el);
+  }
+  function clearMsg(el) { clearTimeout(msgTimers.get(el)); el.textContent = ''; el.classList.remove('on', 'good', 'bad'); }
+  // Scroll just enough that el is visible below the sticky bars (scroll-margin in the CSS) and on screen.
+  function keepInView(el) {
+    requestAnimationFrame(() => {
+      const r = el.getBoundingClientRect();
+      const top = $('scorebar').getBoundingClientRect().bottom + 8;
+      const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      if (r.top < top || r.bottom > vh - 8) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  }
+  function shake(el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 400); }
+
+  // ── Build (once; later renders only update these elements so focus is never lost) ──
+  const clueBtns = [];   // [row][cat]
+  const R = [];          // per row: { sec, head, form, input, lead, q, submit, result, msg }
+
+  function build() {
+    $('hdr-date').textContent = PUZZLE.date;
+    $('intro').innerHTML = PUZZLE.intro;
+    $('howto').textContent = PUZZLE.howto;
+    $('score-max').textContent = MAX_SCORE;
+    const hl = $('hint-links');
+    if (!PUZZLE.hints || !PUZZLE.hints.length) $('hints').classList.add('hidden');
+    else PUZZLE.hints.forEach((h, k) => {
+      if (k) hl.append(' • ');
+      const a = document.createElement('a');
+      a.href = h.href; a.className = 'hint-link text-[#1e3a5f] underline hover:text-[#9b2226]'; a.textContent = h.label;
+      hl.appendChild(a);
+    });
+
+    // Example
+    const ex = PUZZLE.example;
+    if (ex) {
+      let h = '<p class="text-xs font-semibold text-stone-500 mb-1">' + esc(ex.title) + '</p>' +
+        '<p class="text-xs text-stone-500 mb-2">Categories: ' + ex.cats.map(esc).join(' · ') + '</p><ul class="space-y-2">';
+      ex.picks.forEach(p => {
+        h += '<li class="text-sm leading-snug"><span class="text-xs font-bold uppercase tracking-wide text-[#1e3a5f]">' + ptsWord(p.v) + ' · ' + esc(p.cat) + '</span><br>' +
+          esc(p.clue) + '<br><strong>' + esc(p.resp) + '</strong> <span class="font-bold ' + (p.right ? 'text-green-700' : 'text-red-700') + '">' +
+          (p.right ? '✓ +' + p.v : '✗ −' + p.v) + '</span></li>';
+      });
+      h += '</ul><p class="text-sm font-semibold text-[#1e3a5f] mt-2">' + esc(ex.total) + '</p>';
+      $('example').innerHTML = h;
+    } else $('example-wrap').classList.add('hidden');
+
+    // Category headers (wide screens)
+    CATS.forEach((c, i) => {
+      if (!i) $('cats').appendChild(document.createElement('div'));
+      const d = document.createElement('div');
+      d.className = 'mj-cat';
+      d.innerHTML = '<span>' + esc(c.name) + '</span><span class="lead">' + esc(c.lead) + '…?</span>';
+      $('cats').appendChild(d);
+    });
+
+    for (let r = 0; r < NR; r++) {
+      const sec = document.createElement('section');
+      sec.className = 'mj-row';
+      sec.setAttribute('aria-labelledby', 'rowhead-' + r);
+      const head = document.createElement('h2');
+      head.className = 'mj-rowhead';
+      head.id = 'rowhead-' + r;
+      head.innerHTML = '<span class="short">' + val(r) + ' pt' + (val(r) === 1 ? '' : 's') + '</span><span class="long">' + ptsWord(val(r)) +
+        '</span> <span class="sub"></span>';
+      sec.appendChild(head);
+      clueBtns[r] = [];
+      CATS.forEach((c, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'mj-clue';
+        b.innerHTML = '<span class="mj-cluecat"></span><span class="mj-cluetext"></span><span class="mj-tag"></span>';
+        b.querySelector('.mj-cluecat').innerHTML = esc(c.name) + ' <span class="lead">· ' + esc(c.lead) + '…?</span>';
+        b.querySelector('.mj-cluetext').textContent = c.clues[r].clue;
+        b.addEventListener('click', () => onClue(r, i));
+        sec.appendChild(b);
+        clueBtns[r][i] = b;
+      });
+      const panel = document.createElement('div');
+      panel.className = 'mj-panel';
+      panel.innerHTML =
+        '<form class="mj-form hidden" autocomplete="off">' +
+          '<p class="mj-q"></p>' +
+          '<div class="mj-line">' +
+            '<label class="mj-lead" for="in-' + r + '"></label>' +
+            '<span class="mj-inwrap"><input id="in-' + r + '" class="mj-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">' +
+            '<span class="mj-qmark" aria-hidden="true">?</span></span>' +
+            '<button type="submit" class="mj-submit">Submit</button>' +
+          '</div>' +
+        '</form>' +
+        '<div class="mj-result hidden" tabindex="-1"></div>' +
+        '<p class="msg" aria-hidden="true"></p>';
+      sec.appendChild(panel);
+      $('rows').appendChild(sec);
+      const form = panel.querySelector('form');
+      R[r] = {
+        sec, head, panel, form,
+        q: panel.querySelector('.mj-q'), lead: panel.querySelector('.mj-lead'),
+        input: panel.querySelector('input'), submit: panel.querySelector('.mj-submit'),
+        result: panel.querySelector('.mj-result'), msg: panel.querySelector('.msg'),
+      };
+      form.addEventListener('submit', ev => { ev.preventDefault(); submitRow(r); });
+    }
+
+    // Final Jeopardy
+    const F = PUZZLE.final;
+    $('fj-cat').textContent = F.cat;
+    $('fj-clue').textContent = F.clue;
+    $('fj-note').textContent = F.note;
+    $('fj-lead').textContent = F.lead;
+    $('fj-input').setAttribute('aria-label', F.lead + ' … ? (host names)');
+  }
+
+  // ── Rendering ──────────────────────────────────────────────────────────────
+  function render() {
+    for (let r = 0; r < NR; r++) renderRow(r);
+    renderFinal();
+    const n = rows.filter((x, r) => answered(r)).length;
+    $('progress-label').textContent = fDone ? 'Finished' : n < NR ? 'Board: ' + n + ' / ' + NR + ' rows' : 'Final Jeopardy!';
+    $('score-display').textContent = fmtScore(score());
+  }
+
+  function renderRow(r) {
+    const x = rows[r], done = answered(r), E = R[r];
+    E.head.querySelector('.sub').textContent = done ? '· ' + (x.right ? '✓ ' : '✗ ') + minus(rowPts(r)) : x.pick >= 0 ? '· your pick: ' + CATS[x.pick].name : '· pick one clue';
+    CATS.forEach((c, i) => {
+      const b = clueBtns[r][i], other = usedBy(i, r);
+      const mine = x.pick === i;
+      const blocked = !done && !mine && other >= 0;
+      b.classList.toggle('picked', mine && !done);
+      b.classList.toggle('right', mine && done && x.right);
+      b.classList.toggle('wrong', mine && done && !x.right);
+      b.classList.toggle('done', done && !mine);
+      b.classList.toggle('blocked', blocked);
+      b.setAttribute('aria-pressed', mine ? 'true' : 'false');
+      b.setAttribute('aria-disabled', done || blocked ? 'true' : 'false');
+      const tag = b.querySelector('.mj-tag');
+      let state = '';
+      if (mine && done) { tag.textContent = (x.right ? '✓ ' : '✗ ') + minus(rowPts(r)); state = x.right ? 'answered, right, ' + minus(rowPts(r)) : 'answered, wrong, ' + minus(rowPts(r)); }
+      else if (mine) { tag.textContent = 'Picked'; state = 'picked'; }
+      else if (blocked) { tag.textContent = (answered(other) ? 'Used' : 'Picked') + ' in the ' + ptsWord(val(other)) + ' row'; state = 'category already ' + (answered(other) ? 'used' : 'picked') + ' in the ' + ptsWord(val(other)) + ' row'; }
+      else tag.textContent = '';
+      b.setAttribute('aria-label', c.name + ', ' + ptsWord(val(r)) + ': ' + c.clues[r].clue + (state ? '. ' + state : ''));
+    });
+    // Response form (picked, not yet answered) or result (answered)
+    E.form.classList.toggle('hidden', done || x.pick < 0);
+    if (!done && x.pick >= 0) {
+      const c = CATS[x.pick];
+      E.q.textContent = c.name + ' · ' + ptsWord(val(r));
+      E.lead.textContent = c.lead;
+      E.input.setAttribute('aria-label', c.name + ', ' + ptsWord(val(r)) + '. Your response: ' + c.lead + ' … ?');
+    }
+    E.result.classList.toggle('hidden', !done);
+    if (done) {
+      const c = CATS[x.pick], key = KEYS[x.pick][r];
+      E.result.className = 'mj-result ' + (x.right ? 'right' : 'wrong');
+      const official = c.lead + ' ' + key.ans + '?';
+      let h = x.right
+        ? '<p><strong>✓ Right!</strong> <span class="pts">' + minus(rowPts(r)) + '</span></p><p>' + esc(official) + '</p>'
+        : '<p><strong>✗ Not quite.</strong> <span class="pts">' + minus(rowPts(r)) + '</span></p>' +
+          '<p>You said: ' + esc(c.lead + ' ' + x.resp.trim().replace(/\?+$/, '') + '?') + '</p>' +
+          '<p>Correct response: <strong>' + esc(official) + '</strong></p>';
+      if (boardDone() && !fDone && r === lastAnswered) h += '<p class="mt-1"><button type="button" class="go-final underline font-semibold min-h-[44px]">On to Final Jeopardy ↓</button></p>';
+      E.result.innerHTML = h;
+      const g = E.result.querySelector('.go-final');
+      if (g) g.addEventListener('click', goFinal);
+    }
+  }
+  let lastAnswered = -1;
+
+  function renderFinal() {
+    const open = boardDone() && !fDone;
+    $('fj-locked').textContent = boardDone() ? '' : 'Answer one clue in each row to open Final Jeopardy.';
+    $('fj-locked').classList.toggle('hidden', boardDone());
+    $('fj-form').classList.toggle('hidden', !open);
+    $('fj-done-wrap').classList.toggle('hidden', !open);
+    const list = $('fj-list');
+    const have = list.children.length;
+    if (have > fEntries.length) list.innerHTML = '';
+    fEntries.forEach((e, k) => {
+      if (k < list.children.length) return;
+      const s = document.createElement('span');
+      s.className = 'fj-chip ' + (e.host >= 0 ? 'right' : 'wrong') + (restoring ? '' : ' new');
+      s.textContent = (e.host >= 0 ? '✓ ' + HOSTS[e.host].ans + ' +1' : '✗ ' + e.text + ' −1');
+      list.appendChild(s);
+    });
+    const nR = fEntries.filter(e => e.host >= 0).length, nW = fEntries.length - nR;
+    $('fj-score').textContent = fEntries.length ? 'Final Jeopardy: ' + nR + ' right, ' + nW + ' wrong = ' + minus(finalPts()) : '';
+    const rev = $('fj-reveal');
+    rev.classList.toggle('hidden', !fDone);
+    if (fDone) {
+      rev.innerHTML = '<p class="text-xs font-semibold tracking-widest uppercase text-sky-300 mb-1.5">The hosts</p>' +
+        '<p class="text-sm mb-2">' + esc(PUZZLE.final.lead) + ' ' + esc(listAnd(HOSTS.map(h => h.ans))) + '?</p>' +
+        '<div class="flex flex-wrap gap-1.5">' + HOSTS.map((h, i) => {
+          const got = fEntries.some(e => e.host === i);
+          return '<span class="fj-chip ' + (got ? 'right' : 'missed') + '">' + (got ? '✓ ' : '') + esc(h.ans) + (got ? '' : ' (missed)') + '</span>';
+        }).join('') + '</div>';
+    }
+  }
+  const listAnd = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ', and ' + a[a.length - 1];
+
+  // ── Board play ─────────────────────────────────────────────────────────────
+  function onClue(r, c) {
+    const x = rows[r], E = R[r], b = clueBtns[r][c];
+    if (answered(r)) { showMsg(E.msg, 'You’ve already answered the ' + ptsWord(val(r)) + ' row.', ''); return; }
+    if (x.pick === c) {     // tap the picked clue again to un-pick it
+      x.pick = -1; E.input.value = '';
+      render(); save();
+      showMsg(E.msg, 'Pick cleared — choose any clue in this row.', '');
+      return;
+    }
+    const other = usedBy(c, r);
+    if (other >= 0) {
+      shake(b);
+      showMsg(E.msg, answered(other)
+        ? 'You already answered ' + CATS[c].name + ' in the ' + ptsWord(val(other)) + ' row — no two from the same category. Pick another category.'
+        : 'You picked ' + CATS[c].name + ' in the ' + ptsWord(val(other)) + ' row — no two from the same category. Change that pick first, or choose another category.', 'bad');
+      return;
+    }
+    const changed = x.pick >= 0;
+    x.pick = c;
+    E.input.value = '';
+    clearMsg(E.msg);
+    render(); save();
+    $('sr-status').textContent = (changed ? 'Changed pick to ' : 'Picked ') + CATS[c].name + ' for ' + ptsWord(val(r)) + '. Type your response.';
+    E.input.focus({ preventScroll: true });
+    keepInView(E.form);
+  }
+
+  function submitRow(r) {
+    const x = rows[r], E = R[r];
+    if (answered(r) || x.pick < 0) return;
+    const typed = E.input.value;
+    if (!core(typed)) { showMsg(E.msg, 'Type a response first.', 'bad'); E.input.focus(); return; }
+    x.resp = typed.trim();
+    x.right = matches(KEYS[x.pick][r], typed);
+    lastAnswered = r;
+    T.track('mj_answer', { puzzle: PUZZLE_NAME, row: r + 1, category: CATS[x.pick].name, correct: x.right });
+    clearMsg(E.msg);
+    render(); save();
+    $('sr-status').textContent = (x.right ? 'Right! ' : 'Not quite. ') + minus(rowPts(r)) + ' points. ' +
+      CATS[x.pick].lead + ' ' + KEYS[x.pick][r].ans + '? Score ' + fmtScore(score()) + '.' + (boardDone() ? ' Final Jeopardy is open.' : '');
+    E.result.focus({ preventScroll: true });   // also closes a phone's keyboard
+    keepInView(E.result);
+  }
+
+  function goFinal() {
+    $('final-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('fj-input').focus({ preventScroll: true });
+  }
+
+  // ── Final Jeopardy ─────────────────────────────────────────────────────────
+  function addFinal() {
+    if (!boardDone() || fDone) return;
+    const inp = $('fj-input'), msg = $('fj-msg');
+    let raw = inp.value.trim().replace(/^(?:who|what)\s*(?:are|is|'s|’s)\s+/i, '');
+    const parts = raw.split(/\s*(?:,|;|\/|&|\n|\band\b)\s*/i).map(s => s.trim().replace(/[?.!\s]+$/, '')).filter(s => core(s));
+    if (!parts.length) { showMsg(msg, 'Type a host’s name first.', 'bad'); inp.focus(); return; }
+    const out = [];
+    let plus = 0, minusN = 0;
+    parts.forEach(p => {
+      const host = HOSTS.findIndex(h => matches(h, p));
+      if (host >= 0) {
+        if (fEntries.some(e => e.host === host)) { out.push(HOSTS[host].ans + ' is already counted'); return; }
+        fEntries.push({ text: p, host }); plus++;
+        T.track('mj_final_entry', { puzzle: PUZZLE_NAME, correct: true });
+      } else {
+        if (fEntries.some(e => e.host < 0 && core(e.text) === core(p))) { out.push('“' + p + '” is already counted'); return; }
+        fEntries.push({ text: p, host: -1 }); minusN++;
+        T.track('mj_final_entry', { puzzle: PUZZLE_NAME, correct: false });
+      }
+    });
+    inp.value = '';
+    render(); save();
+    const bits = [];
+    if (plus) bits.push(plus === 1 ? 'Right! +1' : plus + ' right: +' + plus);
+    if (minusN) bits.push(minusN === 1 ? 'Not a host: −1' : minusN + ' not hosts: −' + minusN);
+    const text = bits.concat(out).join(' · ');
+    showMsg(msg, text, minusN || (!plus && out.length) ? 'bad' : 'good');
+    if (fEntries.filter(e => e.host >= 0).length === HOSTS.length) { finishFinal(); return; }
+    inp.focus({ preventScroll: true });
+  }
+
+  function finishFinal() {
+    if (fDone) return;
+    fDone = true;
+    render(); save();
+    maybeComplete();
+  }
+
+  // ── Completion ─────────────────────────────────────────────────────────────
+  function maybeComplete() {
+    if (completed || !fDone || !boardDone()) return false;
+    completed = true;
+    render();
+    if (!restoring) T.track('mj_complete', {
+      puzzle: PUZZLE_NAME, score: score(), seconds: Math.round((Date.now() - t0) / 1000),
+      board_right: rows.filter(x => x.right).length, final_right: fEntries.filter(e => e.host >= 0).length,
+      final_wrong: fEntries.filter(e => e.host < 0).length,
+    });
+    const comp = $('completion');
+    comp.classList.remove('hidden');
+    let mine = '';
+    rows.forEach((x, r) => {
+      const c = CATS[x.pick];
+      mine += '<li>' + ptsWord(val(r)) + ' · ' + esc(c.name) + ': ' + (x.right ? '✓ ' : '✗ ') + minus(rowPts(r)) + '</li>';
+    });
+    const nR = fEntries.filter(e => e.host >= 0).length, nW = fEntries.length - nR;
+    mine += '<li>Final Jeopardy: ' + nR + ' right, ' + nW + ' wrong: ' + minus(finalPts()) + '</li>';
+    let key = '';
+    CATS.forEach((c, i) => {
+      key += '<li class="mt-2"><span class="text-sky-200 text-xs font-semibold tracking-wide uppercase">' + esc(c.name) + '</span><ul>' +
+        c.clues.map((q, r) => '<li>' + q.v + ': ' + esc(c.lead + ' ' + KEYS[i][r].ans) + '?</li>').join('') + '</ul></li>';
+    });
+    key += '<li class="mt-2"><span class="text-sky-200 text-xs font-semibold tracking-wide uppercase">' + esc(PUZZLE.final.cat) + '</span><ul><li>' +
+      esc(PUZZLE.final.lead + ' ' + listAnd(HOSTS.map(h => h.ans))) + '?</li></ul></li>';
+    comp.innerHTML =
+      '<div class="completion-card">' +
+        '<p class="text-lg font-semibold mb-1">Puzzle complete!</p>' +
+        '<p class="text-sky-100 text-sm mb-4">' + fmtScore(score()) + ' out of ' + MAX_SCORE + ' points</p>' +
+        '<ul class="text-sm text-white space-y-1 mb-3">' + mine + '</ul>' +
+        '<details class="text-left sm:text-center"><summary class="inline-flex items-center min-h-[44px] text-sm font-semibold underline cursor-pointer">Answer key: every clue</summary>' +
+        '<ul class="text-sm text-white pb-1">' + key + '</ul></details>' +
+      '</div>';
+    if (!restoring) {
+      comp.focus({ preventScroll: true });
+      setTimeout(() => comp.scrollIntoView({ behavior: 'smooth', block: 'center' }), 300);
+    }
+    return true;
+  }
+
+  // ── Saved progress (this browser only) ─────────────────────────────────────
+  const SAVE_KEY = PUZZLE.saveKey;
+  function save() {
+    if (restoring) return;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        v: 1, rows: rows.map(x => ({ pick: x.pick, resp: x.resp })), final: fEntries.map(e => e.text), fDone,
+      }));
+    } catch (e) {}
+  }
+  function restore() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) {}
+    if (!d || d.v !== 1 || !Array.isArray(d.rows)) return;
+    const seen = new Set();
+    rows.forEach((x, r) => {
+      const s = d.rows[r];
+      if (!s || !Number.isInteger(s.pick) || s.pick < 0 || s.pick >= NC || seen.has(s.pick)) return;
+      seen.add(s.pick);
+      x.pick = s.pick;
+      // Saved responses are judged again rather than trusted.
+      if (typeof s.resp === 'string' && core(s.resp)) { x.resp = s.resp; x.right = matches(KEYS[s.pick][r], s.resp); }
+    });
+    if (boardDone() && Array.isArray(d.final)) {
+      d.final.forEach(t => {
+        if (typeof t !== 'string' || !core(t)) return;
+        const host = HOSTS.findIndex(h => matches(h, t));
+        if (host >= 0 ? fEntries.some(e => e.host === host) : fEntries.some(e => e.host < 0 && core(e.text) === core(t))) return;
+        fEntries.push({ text: t, host });
+      });
+      fDone = d.fDone === true || fEntries.filter(e => e.host >= 0).length === HOSTS.length;
+    }
+  }
+
+  // ── Init ───────────────────────────────────────────────────────────────────
+  build();
+  restore();
+  render();
+  maybeComplete();
+  restoring = false;
+  save();
+  try {
+    if (sessionStorage.getItem(SAVE_KEY + '-reset')) {
+      sessionStorage.removeItem(SAVE_KEY + '-reset');
+      window.scrollTo(0, 0);
+      clueBtns[0][0].focus({ preventScroll: true });
+    }
+  } catch (e) {}
+
+  $('fj-form').addEventListener('submit', ev => { ev.preventDefault(); addFinal(); });
+  let doneTimer = null;
+  $('fj-done').addEventListener('click', () => {
+    const b = $('fj-done');
+    if (!doneTimer) {
+      b.textContent = 'Press again to finish and show the hosts';
+      doneTimer = setTimeout(() => { b.innerHTML = 'I&rsquo;m done &mdash; show the hosts'; doneTimer = null; }, 4000);
+      return;
+    }
+    clearTimeout(doneTimer); doneTimer = null;
+    finishFinal();
+  });
+  // Escape in a row's response box clears that row's pick.
+  $('rows').addEventListener('keydown', ev => {
+    if (ev.key !== 'Escape') return;
+    const r = R.findIndex(E => E.input === ev.target);
+    if (r < 0 || answered(r) || rows[r].pick < 0) return;
+    const c = rows[r].pick;
+    onClue(r, c);
+    clueBtns[r][c].focus();
+  });
+  // Keep the score bar just under the nav, whatever the nav's height.
+  (function () {
+    const nav = document.querySelector('nav');
+    const set = () => document.documentElement.style.setProperty('--nav-h', nav.getBoundingClientRect().height + 'px');
+    set();
+    if (window.ResizeObserver) new ResizeObserver(set).observe(nav); else window.addEventListener('resize', set);
+  }());
+  let resetTimer = null;
+  $('btn-reset').addEventListener('click', () => {
+    const b = $('btn-reset');
+    if (!resetTimer) {
+      b.textContent = 'Press again to start over';
+      resetTimer = setTimeout(() => { b.textContent = 'Start over'; resetTimer = null; }, 4000);
+      return;
+    }
+    try { localStorage.removeItem(SAVE_KEY); sessionStorage.setItem(SAVE_KEY + '-reset', '1'); } catch (e) {}
+    restoring = true;   // don't re-save on the way out
+    try { history.scrollRestoration = 'manual'; } catch (e) {}
+    location.reload();
+  });
+
+  T.track('mj_loaded', { puzzle: PUZZLE_NAME });
+  </script>
+</body>
+</html>
