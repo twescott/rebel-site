@@ -84,18 +84,14 @@
     .conn-box.bad { color: #b91c1c; border-color: #dc2626; background: #fee2e2; }
     #conn-boxes.shake { animation: shake .35s ease; }
 
-    /* ── Toast ─────────────────────────────────────────────────────────── */
-    #toast {
-      position: fixed; left: 50%; transform: translateX(-50%);
-      bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-      max-width: calc(100vw - 32px); text-align: center;
-      background: #1f2937; color: #fff;
-      padding: 9px 18px; border-radius: 8px;
-      font-size: .85rem; font-weight: 500;
-      opacity: 0; transition: opacity .2s; z-index: 300;
-      pointer-events: none;
-    }
-    #toast.show { opacity: 1; }
+    /* ── Messages: shown in place, next to the part of the puzzle they're about ── */
+    .msg { font-size: .85rem; font-weight: 500; color: #374151; }
+    .msg.on { min-height: 1.3rem; margin-top: .5rem; }
+    .msg.bad { color: #b91c1c; }
+    .msg.good { color: #15803d; }
+
+    /* Hint links: full-size tap targets */
+    .hint-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 .5rem; }
 
     .completion-card {
       background: linear-gradient(135deg, #1e3a5f 0%, #2d5a9e 100%);
@@ -137,11 +133,12 @@
       Fill in each answer using the clue. Some letters are circled &mdash; collect all the circled letters from every answer and unscramble them to reveal what all the answers have in common.
       <p class="mt-2"><strong>1 point</strong> per correct answer &bull; <strong>5 points</strong> for finding the connection.</p>
       <p class="mt-2 text-amber-700/80 text-xs">Type each answer in its box. Circled letters from correct answers go to Collected Letters; tap them (or type) to spell the connection.</p>
-      <div class="mt-2 text-xs text-amber-700/80">
-        Hints from this week's puzzles:
-        <a href="https://rebel-the-dog.com/puzzles/crossword-04292026.html" class="text-[#1e3a5f] underline hover:text-[#9b2226]">Crossword</a>
+      <div class="mt-1 text-xs text-amber-700/80 flex flex-wrap items-center">
+        <span class="mr-1">Hints from this week's puzzles:</span>
+        <span class="inline-flex items-center">
+        <a href="https://rebel-the-dog.com/puzzles/crossword-04292026.html" class="hint-link text-[#1e3a5f] underline hover:text-[#9b2226]">Crossword</a>
          &bull;
-        <a href="https://rebel-the-dog.com/puzzles/find-it-04292026.html" class="text-[#1e3a5f] underline hover:text-[#9b2226]">Find It!</a>
+        <a href="https://rebel-the-dog.com/puzzles/find-it-04292026.html" class="hint-link text-[#1e3a5f] underline hover:text-[#9b2226]">Find It!</a></span>
       </div>
     </div>
 
@@ -165,6 +162,7 @@
 
     <div id="hard-controls" class="hidden">
       <button id="btn-check-all" class="w-full min-h-[44px] py-2.5 rounded-xl bg-[#1e3a5f] text-white text-sm font-semibold hover:bg-[#162d4a] disabled:opacity-50 disabled:cursor-not-allowed">Check answers</button>
+      <p id="check-msg" class="msg" aria-hidden="true"></p>
     </div>
 
     <!-- Collected letters + connection -->
@@ -178,7 +176,7 @@
       <h2 class="text-xs font-semibold tracking-widest text-gray-400 uppercase mb-1">The Connection <span class="font-normal normal-case tracking-normal">(5 points)</span></h2>
       <p class="text-xs text-gray-400 mb-3">Unscramble the circled letters. 10 + 6 letters.</p>
       <div id="conn-boxes" class="flex flex-wrap items-center gap-x-3 gap-y-2 mb-3 cursor-text" aria-hidden="true"></div>
-      <input id="conn-input" type="text" class="word-input mb-3" maxlength="16"
+      <input id="conn-input" type="text" class="word-input mb-3"
         autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"
         aria-label="The connection: two words, 10 and 6 letters" placeholder="Type or tap letters">
       <div class="flex gap-2" id="conn-controls">
@@ -187,11 +185,16 @@
         <button id="btn-shuffle" class="flex-1 min-h-[44px] py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-700 hover:border-[#1e3a5f] disabled:opacity-40 disabled:cursor-not-allowed">Shuffle</button>
         <button id="btn-conn-check" class="flex-1 min-h-[44px] py-2.5 rounded-xl bg-[#1e3a5f] text-white text-sm font-semibold hover:bg-[#162d4a] disabled:opacity-50 disabled:cursor-not-allowed">Check</button>
       </div>
+      <p id="conn-msg" class="msg" aria-hidden="true"></p>
       <p id="conn-status" class="hidden mt-3 text-sm font-medium text-green-700"></p>
     </div>
 
     <!-- Completion (hidden until solved) -->
     <div id="completion" class="hidden" tabindex="-1"></div>
+
+    <div class="text-center">
+      <button id="btn-reset" class="min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold text-gray-500 underline hover:text-[#1e3a5f]">Start over</button>
+    </div>
 
   </main>
 
@@ -276,7 +279,7 @@
     </div>
   </footer>
 
-  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
 
   <script>
   // ── Telemetry ─────────────────────────────────────────────────────────────
@@ -297,7 +300,7 @@
     }
     return {
       track: function (event, props) {
-        if (!KEY || KEY === '__POSTHOG_KEY__') return;
+        if (!KEY || KEY === '__POSTHOG_KEY__' || restoring) return;
         try {
           const payload = JSON.stringify({
             api_key: KEY, event, distinct_id: uid(),
@@ -343,6 +346,7 @@
   let connPrev     = '';
   let undoStack    = [];
   let completed    = false;
+  let restoring    = true;     // true while the page is loading saved progress
   const t0 = Date.now();
   let toastTimer;
 
@@ -350,32 +354,20 @@
   const connInput = $('conn-input');
   const cleanLetters = v => v.replace(/[^a-zA-Z]/g, '').toUpperCase();
 
-  // ── Toast: at the bottom, above the on-screen keyboard; moves to the top if it would cover
-  //    the part of the puzzle the player is using. ──────────────────────────
-  function showToast(msg, ms = 1900) {
-    const el = $('toast');
+  // ── Messages: written into a line inside the section they're about (never over the puzzle).
+  //    The line keeps its height once used, so the layout doesn't jump when the text clears.
+  const msgTimers = new Map();
+  function showToast(msg, where, kind) {
+    const el = typeof where === 'string' ? $(where) : where;
     el.textContent = msg;
-    const vv = window.visualViewport;
-    const kb = vv ? Math.max(0, window.innerHeight - (vv.height + vv.offsetTop)) : 0;
-    el.style.top = ''; el.style.bottom = 'calc(' + (16 + kb) + 'px + env(safe-area-inset-bottom, 0px))';
-    const ae = document.activeElement;
-    const zone = ae && ae.closest ? ae.closest('.cg-entry, #conn-card') : null;
-    if (zone) {
-      const z = zone.getBoundingClientRect();
-      const overlap = r => Math.max(0, Math.min(z.bottom, r.bottom + 8) - Math.max(z.top, r.top - 8));
-      const atBottom = overlap(el.getBoundingClientRect());
-      if (atBottom > 0) {
-        el.style.bottom = 'auto';
-        el.style.top = ((vv ? vv.offsetTop : 0) + 64) + 'px';
-        if (overlap(el.getBoundingClientRect()) >= atBottom) {
-          el.style.top = ''; el.style.bottom = 'calc(' + (16 + kb) + 'px + env(safe-area-inset-bottom, 0px))';
-        }
-      }
-    }
-    el.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+    el.classList.add('on');
+    el.classList.toggle('good', kind === 'good');
+    el.classList.toggle('bad', kind === 'bad');
+    $('sr-status').textContent = msg;
+    clearTimeout(msgTimers.get(el));
+    msgTimers.set(el, setTimeout(() => { el.textContent = ''; }, 3000));
   }
+  const entryMsg = i => document.querySelector('[data-entry="' + i + '"] .cg-msg');
 
   // ── Entries ────────────────────────────────────────────────────────────────
   function buildEntries() {
@@ -395,10 +387,11 @@
           '<span class="check-mark hidden text-green-600 font-bold text-sm" aria-hidden="true">&#10003;</span>' +
         '</div>' +
         '<div class="boxes" aria-hidden="true" style="grid-template-columns:repeat(' + n + ', minmax(0, 2.5rem))"></div>' +
-        '<input id="in-' + i + '" type="text" class="word-input" maxlength="' + n + '"' +
+        '<input id="in-' + i + '" type="text" class="word-input"' +
           ' autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="next"' +
           ' aria-describedby="len-' + i + '">' +
-        '<span id="len-' + i + '" class="sr-only">' + n + ' letters, ' + circledTxt + '</span>';
+        '<span id="len-' + i + '" class="sr-only">' + n + ' letters, ' + circledTxt + '</span>' +
+        '<p class="msg cg-msg" aria-hidden="true"></p>';
       card.querySelector('.cg-clue').textContent = e.clue;
       const boxes = card.querySelector('.boxes');
       for (let k = 0; k < n; k++) {
@@ -413,7 +406,7 @@
         if (ev.key === 'Enter') {
           ev.preventDefault();
           if (mode === 'hard') { checkAll(true); }
-          else if (input.value.length < n) { showToast(n + ' letters needed'); }
+          else if (input.value.length < n) { showToast(n + ' letters needed', entryMsg(i)); }
           else focusNext(i);
         }
       });
@@ -428,6 +421,7 @@
     if (input.value !== v) input.value = v;
     wrong[i] = false;
     renderEntry(i);
+    save();
     if (mode === 'easy' && v.length === ENTRIES[i].word.length) checkEntry(i, false);
   }
 
@@ -443,7 +437,7 @@
       collect(i);
       renderEntry(i);
       updateProgress();
-      if (!quiet) showToast('Nice! ' + (e.circles.length === 1 ? '1 letter' : e.circles.length + ' letters') + ' collected');
+      if (!quiet) showToast('Nice! ' + (e.circles.length === 1 ? '1 letter' : e.circles.length + ' letters') + ' collected', entryMsg(i), 'good');
       if (!maybeComplete() && !quiet && mode === 'easy') focusNext(i);
       return 'right';
     }
@@ -453,7 +447,7 @@
     renderEntry(i);
     const card = document.querySelector('[data-entry="' + i + '"]');
     card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
-    if (!quiet) showToast('Not quite — try again');
+    if (!quiet) showToast('Not quite \u2014 try again', entryMsg(i), 'bad');
     return 'wrong';
   }
 
@@ -464,10 +458,10 @@
       if (r === 'right') right++;
       if (r === 'wrong') { bad++; if (firstBad < 0) firstBad = i; }
     });
-    if (!right && !bad) showToast('Fill in a whole answer, then check');
-    else if (!bad)      showToast(right === 1 ? 'That answer is right!' : 'All ' + right + ' are right!');
-    else if (!right)    showToast(bad === 1 ? 'That answer isn’t right — try again' : bad + ' answers aren’t right — try again');
-    else                showToast(right + ' right, ' + bad + ' not right yet');
+    if (!right && !bad) showToast('Fill in a whole answer, then check', 'check-msg');
+    else if (!bad)      showToast(right === 1 ? 'That answer is right!' : 'All ' + right + ' are right!', 'check-msg', 'good');
+    else if (!right)    showToast(bad === 1 ? 'That answer isn\u2019t right \u2014 try again' : bad + ' answers aren\u2019t right \u2014 try again', 'check-msg', 'bad');
+    else                showToast(right + ' right, ' + bad + ' not right yet', 'check-msg', 'bad');
     if (firstBad >= 0) $('in-' + firstBad).focus({ preventScroll: !fromEnter });
     renderHardControls();
     if (firstBad < 0 && solved.every(Boolean) && !connSolved) focusConnArea();
@@ -549,6 +543,7 @@
       host.appendChild(b);
     });
     $('bank-count').textContent = bank.length + ' of ' + TOTAL_CIRCLED + ' collected';
+    save();
     // Keep keyboard focus on the bank: same tile, or the next free one.
     let want = focusIdx !== undefined ? focusIdx : hadFocus;
     if (want !== null && want !== undefined) {
@@ -575,7 +570,7 @@
 
   function onTile(k) {
     if (connSolved) return;
-    if (connInput.value.length >= FINAL_FLAT.length) { showToast('The connection is full — Check, Undo or Clear'); return; }
+    if (connInput.value.length >= FINAL_FLAT.length) { showToast('The connection is full \u2014 Check, Undo or Clear', 'conn-msg'); return; }
     setConn(connInput.value + bank[k].ch, true);
     renderBank(k);
     afterConnChange();
@@ -606,11 +601,21 @@
   function checkConnection() {
     if (connSolved) return;
     const v = connInput.value;
-    if (!v) { showToast('Type or tap letters first'); return; }
-    if (v.length < FINAL_FLAT.length) { showToast(FINAL_FLAT.length + ' letters needed — you have ' + v.length); return; }
+    if (!v) { showToast('Type or tap letters first', 'conn-msg'); return; }
+    if (v.length < FINAL_FLAT.length) { showToast(FINAL_FLAT.length + ' letters needed \u2014 you have ' + v.length, 'conn-msg'); return; }
     if (v === FINAL_FLAT) {
-      connSolved = true;
       T.track('cg_connection_check', { puzzle: PUZZLE_NAME, correct: true, mode, wrong_attempts: connWrongCount, entries_solved: solved.filter(Boolean).length });
+      applyConnSolved();
+      $('sr-status').textContent = 'That\u2019s it! +5 points';
+      if (!maybeComplete()) focusNext(-1);
+      return;
+    }
+    connWrongMark();
+  }
+
+  function applyConnSolved() {
+      connSolved = true;
+      connInput.value = FINAL_FLAT; connPrev = FINAL_FLAT;
       connInput.readOnly = true;
       connInput.classList.add('hidden');
       $('conn-controls').classList.add('hidden');
@@ -623,17 +628,16 @@
       renderConnBoxes();
       renderBank();
       updateProgress();
-      showToast('That’s it! +5 points');
-      if (!maybeComplete()) focusNext(-1);
-      return;
-    }
+  }
+
+  function connWrongMark() {
     connWrong = true;
     connWrongCount++;
     T.track('cg_connection_check', { puzzle: PUZZLE_NAME, correct: false, mode, attempt: connWrongCount });
     renderConnBoxes();
     const bx = $('conn-boxes');
     bx.classList.remove('shake'); void bx.offsetWidth; bx.classList.add('shake');
-    showToast('Not quite — keep unscrambling!');
+    showToast('Not quite \u2014 keep unscrambling!', 'conn-msg', 'bad');
   }
 
   function renderConnControls() {
@@ -647,6 +651,7 @@
   function score() { return solved.filter(Boolean).length + (connSolved ? 5 : 0); }
 
   function updateProgress() {
+    save();
     $('progress-label').textContent = solved.filter(Boolean).length + ' / ' + ENTRIES.length + ' solved';
     $('score-display').textContent = score();
     renderHardControls();
@@ -659,7 +664,7 @@
   function maybeComplete() {
     if (completed || !connSolved || !solved.every(Boolean)) return false;
     completed = true;
-    T.track('cg_complete', {
+    if (!restoring) T.track('cg_complete', {
       puzzle: PUZZLE_NAME, mode,
       seconds: Math.round((Date.now() - t0) / 1000),
       total_wrong: wrongCounts.reduce((s, n) => s + n, 0) + connWrongCount,
@@ -674,7 +679,7 @@
         '<p class="text-lg font-semibold mb-1">Puzzle complete!<\/p>' +
         '<p class="text-sky-100 text-sm">' + score() + ' out of ' + MAX_SCORE + ' points<\/p>' +
       '<\/div>';
-    setTimeout(() => { comp.focus({ preventScroll: true }); comp.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 400);
+    if (!restoring) setTimeout(() => { comp.focus({ preventScroll: true }); comp.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 400);
     return true;
   }
 
@@ -690,8 +695,8 @@
       b.classList.toggle('text-gray-500', !on);
     });
     $('mode-help').textContent = mode === 'easy'
-      ? 'Easy: each answer is checked as soon as it’s full.'
-      : 'Hard: no hints until you tap Check.';
+      ? 'Easy: answers and the connection are checked as soon as they\u2019re full.'
+      : 'Hard: answers are checked when you tap Check answers; the connection when you tap Check.';
     if (mode === 'hard') {
       ENTRIES.forEach((e, i) => { if (wrong[i]) { wrong[i] = false; renderEntry(i); } });
       if (connWrong) { connWrong = false; renderConnBoxes(); }
@@ -699,14 +704,51 @@
       ENTRIES.forEach((e, i) => { if (!wrong[i]) checkEntry(i, true); });
     }
     renderHardControls();
+    save();
+  }
+
+  // ── Saved progress (this browser only) ─────────────────────────────────────
+  const SAVE_KEY = 'rebel-connectagram-04292026';
+  function save() {
+    if (restoring) return;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        v: 1, mode, solved: solved.slice(),
+        typed: ENTRIES.map((e, i) => solved[i] ? '' : $('in-' + i).value),
+        bank: bank.map(t => t.ch), conn: connInput.value, connSolved,
+      }));
+    } catch (e) {}
+  }
+  function restore() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) {}
+    if (!d || d.v !== 1 || !Array.isArray(d.solved)) return 'easy';
+    ENTRIES.forEach((e, i) => {
+      if (d.solved[i] === true) solved[i] = true;
+      else if (d.typed && typeof d.typed[i] === 'string') $('in-' + i).value = cleanLetters(d.typed[i]).slice(0, e.word.length);
+    });
+    // Collected letters: use the saved order only if it matches the solved answers exactly.
+    const letters = [];
+    ENTRIES.forEach((e, i) => { if (solved[i]) e.circles.forEach(p => letters.push(e.word[p - 1])); });
+    const saved = Array.isArray(d.bank) ? d.bank.map(String) : [];
+    const same = saved.length === letters.length && saved.slice().sort().join('') === letters.slice().sort().join('');
+    bank = (same ? saved : letters).map(ch => ({ ch, fresh: false }));
+    if (d.connSolved === true) applyConnSolved();
+    else if (typeof d.conn === 'string') { connInput.value = cleanLetters(d.conn).slice(0, FINAL_FLAT.length); connPrev = connInput.value; }
+    return d.mode === 'hard' ? 'hard' : 'easy';
   }
 
   // ── Init ───────────────────────────────────────────────────────────────────
   buildEntries();
+  const savedMode = restore();
   ENTRIES.forEach((e, i) => renderEntry(i));
   renderConnBoxes();
   renderBank();
-  setMode('easy');
+  updateProgress();
+  setMode(savedMode);
+  maybeComplete();
+  restoring = false;
+  save();
 
   $('mode-toggle').addEventListener('click', e => {
     const m = e.target.closest('[data-mode]')?.dataset.mode;
@@ -735,6 +777,18 @@
       [bank[k], bank[j]] = [bank[j], bank[k]];
     }
     renderBank();
+  });
+  let resetTimer = null;
+  $('btn-reset').addEventListener('click', () => {
+    const b = $('btn-reset');
+    if (!resetTimer) {
+      b.textContent = 'Tap again to start over';
+      resetTimer = setTimeout(() => { b.textContent = 'Start over'; resetTimer = null; }, 4000);
+      return;
+    }
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+    restoring = true;   // don't re-save on the way out
+    location.reload();
   });
 
   T.track('cg_loaded', { puzzle: PUZZLE_NAME });
