@@ -374,13 +374,14 @@
   }
 
   // Fit a tile's text: shrink it (not below 12px) until its longest word fits; if a word
-  // still doesn't fit at 12px, let it break at a syllable with a hyphen (e.g. PHILA-DELPHIA).
+  // still doesn't fit at 12px, let it break at a syllable with a hyphen (e.g. DOUGH-NUT).
   const MIN_FONT = 12;
-  const BREAKS = { PHILADELPHIA: 'PHILA|DEL|PHIA', MONTERREY: 'MON|TER|REY', MARSEILLE: 'MAR|SEILLE',
-                   KINSHASA: 'KIN|SHASA', EDMONTON: 'ED|MON|TON', VICTORIA: 'VIC|TORIA', HALIFAX: 'HALI|FAX',
-                   AVONLEA: 'AVON|LEA', WOLVERINE: 'WOL|VERINE', GIRLFRIEND: 'GIRL|FRIEND', SASQUATCH: 'SAS|QUATCH',
-                   TORONTO: 'TOR|ONTO', SEATTLE: 'SEAT|TLE', MONTREAL: 'MONT|REAL', PRINCE: 'PRINCE' };
+  const BREAKS = { DOUGHNUT: 'DOUGH|NUT', CRUMBLE: 'CRUM|BLE', AVOCADO: 'AVO|CADO', PUMPKIN: 'PUMP|KIN',
+                   CHICKEN: 'CHICK|EN', BAKING: 'BAK|ING', CHERRY: 'CHER|RY', BUTTER: 'BUT|TER',
+                   PECAN: 'PE|CAN', SUGAR: 'SU|GAR', SALSA: 'SAL|SA' };
   const softHyphenate = w => w.split(' ').map(x => (BREAKS[x] || x).replace(/\|/g, '\u00ad')).join(' ');
+  // Measure the text itself (sub-pixel), so a word can't overflow by a fraction of a pixel and be clipped.
+  const overflows = l => { const r = document.createRange(); r.selectNodeContents(l); return r.getBoundingClientRect().width > l.clientWidth - 0.5; };
   function fitTiles() {
     const base = window.innerWidth >= 480 ? 15 : Math.max(MIN_FONT, Math.min(15, window.innerWidth * 0.036));
     document.querySelectorAll('#grid .lbl').forEach(l => {
@@ -388,8 +389,8 @@
       l.textContent = w;
       let s = base;
       l.style.fontSize = s + 'px';
-      while (l.scrollWidth > l.clientWidth + 0.5 && s > MIN_FONT) { s = Math.max(MIN_FONT, s - 0.5); l.style.fontSize = s + 'px'; }
-      if (l.scrollWidth > l.clientWidth + 0.5) l.textContent = softHyphenate(w);
+      while (overflows(l) && s > MIN_FONT) { s = Math.max(MIN_FONT, s - 0.5); l.style.fontSize = s + 'px'; }
+      if (overflows(l)) l.textContent = softHyphenate(w);
     });
   }
 
