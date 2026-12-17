@@ -94,7 +94,8 @@
       <h1 class="font-serif text-4xl font-bold mb-1">Find It!</h1>
       <p class="text-stone-500 text-sm mb-8">Guess the 5-letter word &mdash; 6 tries</p>
 
-      <div id="grid" class="flex flex-col gap-1.5 items-center mb-8"></div>
+      <div id="grid" class="flex flex-col gap-1.5 items-center mb-4"></div>
+      <p id="result" class="text-stone-700 font-medium mb-4" style="min-height:1.5rem" aria-live="polite"></p>
       <div id="keyboard" class="flex flex-col gap-1.5"></div>
     </div>
   </main>
@@ -189,6 +190,7 @@
     let currentRow = 0, currentCol = 0;
     let currentGuess = [];
     let gameOver = false;
+    let revealing = false; // true while a submitted row is flipping; blocks input
     const guesses  = [];
     const keyState = {};
 
@@ -223,7 +225,7 @@
           btn.textContent = k;
           btn.dataset.key = k;
           btn.className = 'key' + (k === 'Enter' || k === '⌫' ? ' wide' : '');
-          btn.addEventListener('click', () => handleKey(k));
+          btn.addEventListener('click', () => { btn.blur(); handleKey(k); });
           rowEl.appendChild(btn);
         });
         kb.appendChild(rowEl);
@@ -233,7 +235,7 @@
     const getTile = (r, c) => document.getElementById('tile-' + r + '-' + c);
 
     function handleKey(key) {
-      if (gameOver) return;
+      if (gameOver || revealing) return;
       if (key === '⌫' || key === 'Backspace') deleteLetter();
       else if (key === 'Enter')                    submitGuess();
       else if (/^[A-Za-z]$/.test(key))            addLetter(key.toUpperCase());
@@ -280,6 +282,7 @@
         return;
       }
 
+      revealing = true;
       const guess  = currentGuess.join('');
       const result = evaluate(guess);
 
@@ -317,10 +320,13 @@
           gameOver = true;
           const msgs = ['Genius!','Magnificent!','Impressive!','Splendid!','Great!','Phew!'];
           showToast(msgs[currentRow - 1] || 'Nice!', 3000);
+          showResult('Solved in ' + currentRow + ' of ' + MAX_GUESSES + '! The word was ' + ANSWER + '.');
         } else if (currentRow >= MAX_GUESSES) {
           gameOver = true;
           showToast(ANSWER, 4000);
+          showResult('Out of tries. The answer was ' + ANSWER + '.');
         }
+        revealing = false;
       }, WORD_LEN * 80 + 300);
     }
 
@@ -329,6 +335,10 @@
         const s = keyState[btn.dataset.key];
         if (s) btn.className = 'key' + (btn.dataset.key === 'Enter' || btn.dataset.key === '⌫' ? ' wide' : '') + ' ' + s;
       });
+    }
+
+    function showResult(msg) {
+      document.getElementById('result').textContent = msg;
     }
 
     let toastTimer;
@@ -347,7 +357,6 @@
 
     buildGrid();
     buildKeyboard();
-    T.track('findit_loaded', { word_len: WORD_LEN });
 
   // ── Telemetry ─────────────────────────────────────────────────────────────
   const T = (function () {
@@ -378,6 +387,8 @@
       },
     };
   }());
+
+    T.track('findit_loaded', { word_len: WORD_LEN });
 
   </script>
 </body>
