@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <base href="https://rebel-the-dog.com/">
+  <title>Matchmaking &bull; Rebel's Blog</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: { navy: '#1e3a5f', 'navy-dark': '#16304f' },
+          fontFamily: {
+            serif: ['Playfair Display', 'Georgia', 'serif'],
+            sans:  ['Inter', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="alternate" type="application/rss+xml" title="Rebel's Blog" href="feed.xml">
+  <style>
+    @keyframes shake   { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-5px)} 40%,80%{transform:translateX(5px)} }
+    @keyframes popIn   { 0%{transform:scale(0.6);opacity:0} 70%{transform:scale(1.1)} 100%{transform:scale(1);opacity:1} }
+    @keyframes fadeUp  { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+
+    body { font-family: 'Inter', sans-serif; }
+
+    /* Visible focus ring on every control */
+    a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+      outline: 3px solid #f59e0b; outline-offset: 2px;
+    }
+    .fb-chip:has(input:focus-visible) { outline: 3px solid #f59e0b; outline-offset: 2px; }
+
+    .mono { font-family: 'Courier New', ui-monospace, monospace; }
+
+    /* ── Answer words ─────────────────────────────────────────────────── */
+    .word {
+      min-height: 44px; min-width: 44px;
+      display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+      padding: .35rem .7rem; border-radius: 8px;
+      border: 2px solid #d6d3d1; background: #fff; color: #1c1917;
+      font-family: 'Courier New', ui-monospace, monospace; font-weight: 700; font-size: .95rem; letter-spacing: .04em;
+      touch-action: manipulation; user-select: none; -webkit-user-select: none;
+      transition: background-color .12s, border-color .12s, opacity .12s, transform .08s;
+    }
+    .word:hover:not([aria-disabled="true"]) { border-color: #1e3a5f; }
+    .word:active:not([aria-disabled="true"]) { transform: scale(0.96); }
+    .word.used     { background: #f5f5f4; color: #78716c; border-style: dashed; }
+    .word.selected { background: #1e3a5f; border-color: #1e3a5f; color: #fff; border-style: solid; }
+    .word.locked   { background: #f0fdf4; border-color: #bbf7d0; color: #86a892; cursor: default; border-style: solid; }
+    .word.shake    { animation: shake .35s ease; border-color: #dc2626; background: #fee2e2; color: #b91c1c; }
+    .word .tag { font-family: 'Inter', sans-serif; font-size: .7rem; font-weight: 600; letter-spacing: 0; }
+
+    /* ── Clue rows ────────────────────────────────────────────────────── */
+    .mm-row { transition: border-color .15s, box-shadow .15s; }
+    .mm-row.shake { animation: shake .35s ease; }
+    .clue-btn {
+      width: 100%; min-height: 44px; text-align: left;
+      display: block; padding: .65rem .75rem; border-radius: 10px;
+      border: 2px solid transparent; background: transparent;
+    }
+    .clue-btn:hover:not([aria-disabled="true"]) { background: #f8fafc; }
+    .mm-row.selected .clue-btn { border-color: #1e3a5f; background: #eff6ff; }
+    .mm-row.solved { border-color: #86efac; }
+    .mm-row.solved .clue-btn { cursor: default; }
+    .mm-row.bad { border-color: #fca5a5; }
+    .slot { min-height: 1.75rem; display: flex; flex-wrap: wrap; align-items: center; margin-top: .4rem; }
+    .slot .empty { display: inline-block; width: 9rem; max-width: 100%; border-bottom: 2px solid #a8a29e; height: 1.4rem; }
+    .slot .ch { display: inline-flex; align-items: center; justify-content: center; min-width: .75em; font-size: 1rem; font-weight: 700; }
+    .slot .sp { display: inline-block; width: .6em; }
+    .slot .ch.circ { width: 1.6em; height: 1.6em; border: 2px solid #1c1917; border-radius: 50%; margin: 0 1px; }
+    .mm-row.solved .slot .ch { color: #15803d; }
+    .mm-row.solved .slot .ch.circ { background: #bbf7d0; color: #14532d; border-color: #15803d; animation: popIn .3s cubic-bezier(.17,.67,.35,1.3) both; }
+    .mm-row.bad .slot .ch { color: #b91c1c; }
+    .mm-row.bad .slot .ch.circ { border-color: #dc2626; background: #fee2e2; }
+    .unpair {
+      min-width: 44px; min-height: 44px; border-radius: 10px;
+      display: inline-flex; align-items: center; justify-content: center;
+      border: 1px solid #d6d3d1; background: #fff; color: #57534e; font-size: .8rem; font-weight: 600; padding: 0 .6rem;
+    }
+    .unpair:hover { border-color: #1e3a5f; color: #1e3a5f; }
+
+    /* ── Circled letters + final answer boxes ─────────────────────────── */
+    .lbox {
+      width: clamp(20px, calc((100vw - 4rem - 50px) / 10), 2.4rem); flex: none; aspect-ratio: 1;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: clamp(.8rem, 3.8vw, 1.1rem);
+    }
+    .lbox.circ { border: 2px solid #a8a29e; border-radius: 50%; color: #1c1917; }
+    .lbox.circ.ok { border-color: #15803d; background: #bbf7d0; color: #14532d; }
+    .lbox.blank { border-bottom: 2px solid #57534e; }
+    .lbox.blank.ok  { color: #15803d; border-color: #16a34a; }
+    .lbox.blank.bad { color: #b91c1c; border-color: #dc2626; background: #fee2e2; }
+    #final-boxes.shake { animation: shake .35s ease; }
+    .word-input {
+      width: 100%; min-height: 44px;
+      border: 2px solid #d6d3d1; border-radius: 8px;
+      padding: 6px 10px; font-size: 1rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: .15em; color: #1c1917; background: #fff;
+    }
+    .word-input:focus { border-color: #1e3a5f; background: #fefce8; }
+    .word-input.bad   { border-color: #dc2626; }
+
+    /* ── Messages: shown in place, next to the part of the puzzle they're about ── */
+    .msg { font-size: .85rem; font-weight: 500; color: #374151; }
+    .msg.on { min-height: 1.3rem; margin-top: .5rem; }
+    .msg.bad { color: #b91c1c; }
+    .msg.good { color: #15803d; }
+
+    /* Hint links: full-size tap targets */
+    .hint-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 .5rem; }
+
+    .completion-card {
+      background: linear-gradient(135deg, #1e3a5f 0%, #2d5a9e 100%);
+      border-radius: 16px; padding: 1.75rem 1.5rem;
+      color: #fff; text-align: center;
+      animation: fadeUp .5s ease both;
+    }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+  <!-- Navigation -->
+  <nav class="bg-[#1e3a5f] sticky top-0 z-50 shadow-lg">
+    <div class="max-w-5xl mx-auto px-5 h-14 flex items-center justify-between gap-4">
+      <a href="" class="font-serif text-lg font-bold text-white hover:text-amber-200 transition-colors shrink-0">Rebel's Blog</a>
+      <div class="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm font-medium">
+        <a href=""           class="px-2 sm:px-3 py-1.5 rounded-md transition-colors text-sky-200 hover:text-white hover:bg-[#162d4a]">Home</a>
+        <a href="posts/"     class="px-2 sm:px-3 py-1.5 rounded-md transition-colors text-sky-200 hover:text-white hover:bg-[#162d4a]">Posts</a>
+        <a href="puzzles.html" class="px-2 sm:px-3 py-1.5 rounded-md transition-colors text-white bg-[#0f2035]">Puzzles</a>
+        <a href="about.html" class="hidden sm:block px-2 sm:px-3 py-1.5 rounded-md transition-colors text-sky-200 hover:text-white hover:bg-[#162d4a]">About</a>
+        <a href="feed.xml"   class="px-2 py-1.5 text-sky-300 hover:text-orange-400 transition-colors" title="RSS Feed">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="19" r="3"/><path d="M4 4a16 16 0 0 1 16 16h-3A13 13 0 0 0 4 7V4z"/><path d="M4 11a9 9 0 0 1 9 9H10a6 6 0 0 0-6-6v-3z"/></svg>
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Header -->
+  <header class="bg-[#1e3a5f] text-white py-4 md:py-8 px-4 text-center">
+    <p class="text-sky-300 text-xs font-semibold tracking-widest uppercase mb-1">May 27, 2026</p>
+    <h1 class="font-serif text-2xl md:text-4xl font-bold mb-1">Matchmaking</h1>
+    <p class="text-blue-100 text-sm">By Rebel's Dad</p>
+  </header>
+
+  <main class="max-w-xl mx-auto px-4 py-5 space-y-4">
+
+    <!-- Instructions (wording from the printable) -->
+    <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-800 leading-relaxed">
+      There is a single word that each answer has in common. Either the answer is a specific example of this word, or the answer paired with this word forms a specific example of this word. For example, if the word were DOG, both TERRIER and BULL would be acceptable answers.
+      <p class="mt-2">Match each item with one answer below. The number tells you which letter to circle. Read the circled letters top to bottom for the <strong>Final Answer</strong>.</p>
+      <p class="mt-2"><strong>1 point</strong> per match &bull; <strong>5 points</strong> for the Final Answer.</p>
+      <p class="mt-2 text-amber-700/80 text-xs">Tap a clue, then tap its answer (or tap an answer, then its clue). The circled letter shows up for you. Type the Final Answer at the bottom.</p>
+      <div class="mt-1 text-xs text-amber-700/80 flex flex-wrap items-center">
+        <span class="mr-1">Hints from this week's puzzles:</span>
+        <span class="inline-flex items-center">
+        <a href="https://rebel-the-dog.com/puzzles/crossword-05272026.html" class="hint-link text-[#1e3a5f] underline hover:text-[#9b2226]">Crossword</a>
+         &bull;
+        <a href="https://rebel-the-dog.com/puzzles/find-it-05272026.html" class="hint-link text-[#1e3a5f] underline hover:text-[#9b2226]">Find It!</a></span>
+      </div>
+    </div>
+
+    <!-- Mode toggle -->
+    <div>
+      <div class="flex rounded-xl border border-gray-200 bg-white overflow-hidden shadow-sm" id="mode-toggle" role="group" aria-label="Mode">
+        <button data-mode="easy" class="mode-btn flex-1 min-h-[44px] py-2 text-sm font-semibold transition-colors">Easy</button>
+        <button data-mode="hard" class="mode-btn flex-1 min-h-[44px] py-2 text-sm font-semibold transition-colors border-l border-gray-200">Hard</button>
+      </div>
+      <p id="mode-help" class="text-xs text-gray-400 text-center mt-1.5"></p>
+    </div>
+
+    <!-- Progress -->
+    <div class="flex items-center justify-between px-1">
+      <p id="progress-label" class="text-xs font-semibold text-gray-400">0 / 10 matched</p>
+      <p class="text-xs font-semibold text-gray-400">Score <span id="score-display" class="text-[#1e3a5f] text-sm">0</span> / 15</p>
+    </div>
+
+    <!-- Answer words + what's being matched now -->
+    <div id="bank-card" class="bg-white border border-gray-200 rounded-xl px-4 py-4 shadow-sm">
+      <h2 class="text-xs font-semibold tracking-widest text-gray-400 uppercase text-center mb-3">Answer Words</h2>
+      <div class="flex items-center gap-2 mb-3 bg-slate-50 border border-slate-200 rounded-lg px-1 py-1">
+        <button id="btn-prev" class="min-w-[44px] min-h-[44px] rounded-lg text-lg font-bold text-[#1e3a5f] hover:bg-white" aria-label="Previous clue">&lsaquo;</button>
+        <p id="now-matching" class="flex-1 text-sm text-gray-700 text-center leading-snug" aria-live="off"></p>
+        <button id="btn-next" class="min-w-[44px] min-h-[44px] rounded-lg text-lg font-bold text-[#1e3a5f] hover:bg-white" aria-label="Next clue">&rsaquo;</button>
+      </div>
+      <div id="word-bank" class="flex flex-wrap justify-center gap-2" role="group" aria-label="Answer words"></div>
+      <p id="pair-msg" class="msg text-center" aria-hidden="true"></p>
+      <div class="flex gap-2 mt-3">
+        <button id="btn-undo" class="flex-1 min-h-[44px] py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-700 hover:border-[#1e3a5f] disabled:opacity-40 disabled:cursor-not-allowed">Undo</button>
+      </div>
+    </div>
+
+    <!-- Clues -->
+    <div id="clues" class="space-y-2"></div>
+
+    <div id="hard-controls" class="hidden">
+      <button id="btn-check-all" class="w-full min-h-[44px] py-2.5 rounded-xl bg-[#1e3a5f] text-white text-sm font-semibold hover:bg-[#162d4a]">Check matches</button>
+      <p id="check-msg" class="msg" aria-hidden="true"></p>
+    </div>
+
+    <!-- Circled letters + final answer -->
+    <div id="final-card" class="bg-white border border-gray-200 rounded-xl px-4 py-4">
+      <h2 class="text-xs font-semibold tracking-widest text-gray-400 uppercase mb-2">Circled Letters</h2>
+      <div id="circled-row" class="flex gap-1 mb-4" tabindex="-1" role="img" aria-label="Circled letters"></div>
+
+      <h2 class="text-xs font-semibold tracking-widest text-gray-400 uppercase mb-1">Final Answer <span class="font-normal normal-case tracking-normal">(5 points)</span></h2>
+      <p class="text-xs text-gray-400 mb-3">Read the circled letters top to bottom. 10 letters.</p>
+      <div id="final-boxes" class="flex gap-1 mb-3 cursor-text" aria-hidden="true"></div>
+      <input id="final-input" type="text" class="word-input mb-3"
+        autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"
+        aria-label="Final Answer: 10 letters" placeholder="Type the Final Answer">
+      <div class="flex gap-2" id="final-controls">
+        <button id="btn-final-clear" class="flex-1 min-h-[44px] py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-700 hover:border-[#1e3a5f] disabled:opacity-40 disabled:cursor-not-allowed">Clear</button>
+        <button id="btn-final-check" class="flex-1 min-h-[44px] py-2.5 rounded-xl bg-[#1e3a5f] text-white text-sm font-semibold hover:bg-[#162d4a]">Check</button>
+      </div>
+      <p id="final-msg" class="msg" aria-hidden="true"></p>
+      <p id="final-status" class="hidden mt-3 text-sm font-medium text-green-700" tabindex="-1"></p>
+    </div>
+
+    <!-- Completion (hidden until solved) -->
+    <div id="completion" class="hidden" tabindex="-1"></div>
+
+    <div class="text-center">
+      <button id="btn-reset" class="min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold text-gray-500 underline hover:text-[#1e3a5f]">Start over</button>
+    </div>
+
+  </main>
+
+
+  <!-- ── Feedback ────────────────────────────────────────────────────────── -->
+  <style>
+  .fb-chip{cursor:pointer;display:inline-flex;align-items:center;min-height:44px;padding:.375rem .875rem;border:1.5px solid #d6d3d1;border-radius:9999px;font-size:.875rem;color:#57534e;transition:all .15s;user-select:none}
+  .fb-chip:has(input:checked){border-color:#1e3a5f;background:#1e3a5f;color:#fff}
+  .fb-chip:hover:not(:has(input:checked)){border-color:#1e3a5f;color:#1e3a5f}
+  </style>
+  <section id="puzzle-feedback" class="max-w-2xl mx-auto px-5 py-8 mt-2 border-t border-stone-200">
+    <h2 class="font-serif text-lg font-bold text-stone-800 mb-4">How&rsquo;d we do?</h2>
+    <form id="fb-form" action="https://formspree.io/f/__FORMSPREE_ID__" method="POST">
+      <input type="hidden" name="puzzle" value="Matchmaking 05272026">
+      <input type="hidden" name="_subject" value="Puzzle Feedback: Matchmaking 05272026">
+      <div class="mb-4">
+        <p class="text-sm font-medium text-stone-700 mb-2">Like this puzzle?</p>
+        <div class="flex gap-2 flex-wrap">
+          <label class="fb-chip"><input type="radio" name="liked" value="Yes" class="sr-only"><span>&#x1F44D; Yes</span></label>
+          <label class="fb-chip"><input type="radio" name="liked" value="Meh" class="sr-only"><span>&#x1F937; Meh</span></label>
+          <label class="fb-chip"><input type="radio" name="liked" value="No"  class="sr-only"><span>&#x1F44E; No</span></label>
+        </div>
+      </div>
+      <div class="mb-4">
+        <p class="text-sm font-medium text-stone-700 mb-2">How was the difficulty?</p>
+        <div class="flex gap-2 flex-wrap">
+          <label class="fb-chip"><input type="radio" name="difficulty" value="Too Easy"   class="sr-only"><span>Too Easy</span></label>
+          <label class="fb-chip"><input type="radio" name="difficulty" value="Just Right" class="sr-only"><span>Just Right</span></label>
+          <label class="fb-chip"><input type="radio" name="difficulty" value="Too Hard"   class="sr-only"><span>Too Hard</span></label>
+        </div>
+      </div>
+      <div id="fb-comment-wrap" style="max-height:0;overflow:hidden;transition:max-height .35s ease">
+        <div class="pb-4 px-1">
+          <textarea name="comment" placeholder="Anything else to add? (optional)" rows="3" tabindex="-1"
+            class="w-full border border-stone-300 rounded-lg px-3 py-2 text-sm text-stone-800 resize-none focus:outline-none focus:ring-2 focus:ring-[#1e3a5f]"></textarea>
+          <button type="submit" tabindex="-1"
+            class="mt-2 min-h-[44px] px-5 py-2 bg-[#1e3a5f] text-white rounded-lg text-sm font-medium hover:bg-[#162d4a] transition-colors">
+            Send feedback
+          </button>
+        </div>
+      </div>
+      <p id="fb-thanks" class="hidden text-sm text-green-700 font-medium mt-2">Thanks for the feedback! &#x1F43E;</p>
+    </form>
+    <p class="text-xs text-stone-400 mt-4">Like the puzzle? Buy Rebel&rsquo;s Dad or Rebel a drink or Pup Cup. Find a mistake? Rebel&rsquo;s Dad will buy you a drink (but Rebel would still prefer a Pup Cup).</p>
+  </section>
+  <script>
+  (function(){
+    var wrap = document.getElementById('fb-comment-wrap');
+    var opened = false;
+    function openForm(){
+      if(opened) return;
+      opened = true;
+      wrap.style.maxHeight = '300px';
+      wrap.querySelectorAll('textarea, button').forEach(function(el){ el.removeAttribute('tabindex'); });
+    }
+    document.querySelectorAll('#fb-form input[type="radio"]').forEach(function(r){
+      r.addEventListener('change', openForm);
+    });
+    var form = document.getElementById('fb-form');
+    form.addEventListener('submit', function(e){
+      e.preventDefault();
+      fetch(form.action, {method:'POST', body: new FormData(form), headers:{Accept:'application/json'}})
+        .then(function(){
+          document.getElementById('fb-thanks').classList.remove('hidden');
+          form.querySelector('button[type="submit"]').disabled = true;
+        })
+        .catch(function(){});
+    });
+  }());
+  </script>
+
+  <footer class="bg-[#1e3a5f] mt-12">
+    <div class="max-w-5xl mx-auto px-5 py-6 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <span class="font-serif text-sky-200 text-sm">&copy; 2026 Rebel's Blog</span>
+      <div class="flex items-center gap-4 text-sm">
+        <a href="feed.xml"   class="text-sky-300 hover:text-stone-300 transition-colors">RSS Feed</a>
+        <a href="about.html" class="text-sky-300 hover:text-stone-300 transition-colors">About</a>
+      </div>
+    </div>
+    <div class="border-t border-[#2d4f7a] text-center py-3">
+      <p class="text-sky-300 text-xs">This puzzle is licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" class="underline hover:text-white transition-colors">CC BY-SA 4.0</a>.</p>
+    </div>
+  </footer>
+
+  <div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
+
+  <script>
+  // ── Telemetry ─────────────────────────────────────────────────────────────
+  const T = (function () {
+    const KEY  = '__POSTHOG_KEY__';
+    const HOST = 'https://us.i.posthog.com';
+    function uid() {
+      try {
+        let v = localStorage.getItem('_ruid');
+        if (!v) {
+          v = (typeof crypto !== 'undefined' && crypto.randomUUID)
+            ? crypto.randomUUID()
+            : Date.now().toString(36) + Math.random().toString(36).slice(2);
+          localStorage.setItem('_ruid', v);
+        }
+        return v;
+      } catch (e) { return 'anon'; }
+    }
+    return {
+      track: function (event, props) {
+        if (!KEY || KEY === '__POSTHOG_KEY__' || restoring) return;
+        try {
+          const payload = JSON.stringify({
+            api_key: KEY, event, distinct_id: uid(),
+            properties: Object.assign({}, props, { $current_url: location.href }),
+          });
+          if (navigator.sendBeacon) navigator.sendBeacon(HOST + '/capture/', payload);
+        } catch (e) {}
+      },
+    };
+  }());
+
+  // ── Puzzle data (from the printable, Matchmaking 5/27/2026) ───────────────
+  const PUZZLE_NAME = 'Matchmaking 05272026';
+  // Answer words exactly as printed (the printable's word-bank order).
+  const WORDS = ['BORG SHIP', 'BOUILLON', 'BROTH', 'FREEZER', 'GAME', 'HONEY', 'ICE',
+    'INFINITY STONE', 'KLINGONS', 'PACKING', 'PORTAL GUN', 'SCORECARD',
+    'SIX-SIDED DIE', 'SIXTEEN', 'STRIKE', 'SUGAR', 'SUITCASE', 'SWITCH', 'TESSERACT',
+    'TWENTY-SEVEN', 'WEIGHTED COMPANION'];
+  // Clues in the printable's order. Answers are base64-encoded to avoid spoilers in source.
+  // pos = the number in parentheses. Per the printable's answer key, spaces are skipped
+  // and hyphens count (SIX-SIDED DIE, 7 -> D).
+  const CLUES = [
+    { clue: 'Marvel item of power',          pos: 1, a: 'VEVTU0VSQUNU' },
+    { clue: 'Tool in the video game Portal', pos: 5, a: 'V0VJR0hURUQgQ09NUEFOSU9O' },
+    { clue: 'Drink cooler',                  pos: 1, a: 'SUNF' },
+    { clue: 'Drink sweetener',               pos: 5, a: 'U1VHQVI=' },
+    { clue: 'Yahtzee requirement',           pos: 7, a: 'U0lYLVNJREVEIERJRQ==' },
+    { clue: 'Luggage option',                pos: 1, a: 'UEFDS0lORw==' },
+    { clue: 'Soup stock',                    pos: 2, a: 'Qk9VSUxMT04=' },
+    { clue: 'Outs in a perfect game',        pos: 2, a: 'VFdFTlRZLVNFVkVO' },
+    { clue: 'Nintendo console',              pos: 4, a: 'R0FNRQ==' },
+    { clue: 'Star Trek menace',              pos: 3, a: 'Qk9SRyBTSElQ' },
+  ].map(c => Object.assign(c, { answer: WORDS.indexOf(atob(c.a)) }));
+  const FINAL = atob('VEhJUkRQT1dFUg==');
+  const N = CLUES.length;
+  const MAX_SCORE = N + 5;
+
+  // Index (in the word string) of the circled character: count everything but spaces.
+  function circleIndex(word, pos) {
+    let k = 0;
+    for (let i = 0; i < word.length; i++) {
+      if (word[i] === ' ') continue;
+      if (++k === pos) return i;
+    }
+    return -1;
+  }
+  function circledLetter(w, pos) {
+    const i = circleIndex(WORDS[w], pos);
+    return i < 0 ? '' : WORDS[w][i];
+  }
+
+  // ── State ──────────────────────────────────────────────────────────────────
+  let mode        = 'easy';
+  const pair      = new Array(N).fill(-1);    // word index paired with each clue
+  const solved    = new Array(N).fill(false); // checked and right (locked)
+  const wrong     = new Array(N).fill(false); // checked and wrong (still paired)
+  const wrongCounts = new Array(N).fill(0);
+  let selClue     = -1;
+  let selWord     = -1;
+  let undoStack   = [];                       // snapshots of pair[] before each change
+  let finalSolved = false;
+  let finalWrong  = false;
+  let finalWrongCount = 0;
+  let completed   = false;
+  let restoring   = true;
+  const t0 = Date.now();
+
+  const $ = id => document.getElementById(id);
+  const finalInput = $('final-input');
+  const cleanLetters = v => v.replace(/[^a-zA-Z]/g, '').toUpperCase();
+  const clueOf = w => pair.indexOf(w);
+
+  // ── Messages: written into a line inside the section they're about (never over the puzzle).
+  const msgTimers = new Map();
+  function showMsg(msg, where, kind) {
+    const el = $(where);
+    el.textContent = msg;
+    el.classList.add('on');
+    el.classList.toggle('good', kind === 'good');
+    el.classList.toggle('bad', kind === 'bad');
+    $('sr-status').textContent = msg;
+    clearTimeout(msgTimers.get(el));
+    msgTimers.set(el, setTimeout(() => { el.textContent = ''; }, 3500));
+  }
+  function clearMsg(where) {
+    const el = $(where);
+    clearTimeout(msgTimers.get(el));
+    el.textContent = '';
+    el.classList.remove('good', 'bad');
+  }
+
+  // ── Build (once; later renders only update these elements so focus is never lost) ──
+  const wordBtns = [];
+  const rows = [];
+  function build() {
+    const bank = $('word-bank');
+    WORDS.forEach((w, k) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'word';
+      b.dataset.word = k;
+      b.innerHTML = '<span class="wtxt"></span><span class="tag"></span>';
+      b.querySelector('.wtxt').textContent = w;
+      b.addEventListener('click', ev => onWord(k, ev.detail === 0));
+      bank.appendChild(b);
+      wordBtns.push(b);
+    });
+    const host = $('clues');
+    CLUES.forEach((c, i) => {
+      const row = document.createElement('div');
+      row.className = 'mm-row bg-white rounded-xl border border-gray-200 shadow-sm flex items-stretch gap-1 p-1';
+      row.dataset.clue = i;
+      row.innerHTML =
+        '<button type="button" class="clue-btn flex-1">' +
+          '<span class="flex items-baseline gap-2">' +
+            '<span class="font-bold text-gray-400 text-sm min-w-[1.5rem]">' + (i + 1) + '.</span>' +
+            '<span class="text-gray-800 text-sm leading-snug flex-1"><span class="ctxt"></span> <strong>(' + c.pos + ')</strong></span>' +
+            '<span class="text-xs text-gray-400 whitespace-nowrap">1 pt</span>' +
+            '<span class="check-mark hidden text-green-600 font-bold text-sm" aria-hidden="true">&#10003;</span>' +
+          '</span>' +
+          '<span class="slot mono pl-8" aria-hidden="true"></span>' +
+          '<span class="note block pl-8 text-xs text-gray-500"></span>' +
+        '</button>' +
+        '<button type="button" class="unpair hidden self-center">Unpair</button>';
+      row.querySelector('.ctxt').textContent = c.clue;
+      row.querySelector('.clue-btn').addEventListener('click', ev => onClue(i, ev.detail === 0));
+      row.querySelector('.unpair').addEventListener('click', () => unpairClue(i));
+      host.appendChild(row);
+      rows.push(row);
+    });
+  }
+
+  // ── Rendering ──────────────────────────────────────────────────────────────
+  function render() {
+    renderWords();
+    CLUES.forEach((c, i) => renderRow(i));
+    renderNow();
+    renderCircled();
+    renderFinalBoxes();
+    $('btn-undo').disabled = !undoStack.length;
+    $('btn-final-clear').disabled = finalSolved || !finalInput.value;
+    updateProgress();
+  }
+
+  function renderWords() {
+    wordBtns.forEach((b, k) => {
+      const ci = clueOf(k);
+      const locked = ci >= 0 && solved[ci];
+      b.classList.toggle('locked', locked);
+      b.classList.toggle('used', ci >= 0 && !locked);
+      b.classList.toggle('selected', selWord === k);
+      b.setAttribute('aria-pressed', selWord === k ? 'true' : 'false');
+      b.setAttribute('aria-disabled', locked ? 'true' : 'false');
+      b.tabIndex = locked ? -1 : 0;
+      b.querySelector('.tag').textContent = ci >= 0 ? (locked ? '✓' : '#' + (ci + 1)) : '';
+      b.setAttribute('aria-label', WORDS[k] + (locked ? ', matched to clue ' + (ci + 1) : ci >= 0 ? ', paired with clue ' + (ci + 1) : ''));
+    });
+  }
+
+  function renderRow(i) {
+    const c = CLUES[i], row = rows[i], w = pair[i];
+    row.classList.toggle('selected', selClue === i);
+    row.classList.toggle('solved', solved[i]);
+    row.classList.toggle('bad', wrong[i] && !solved[i]);
+    row.querySelector('.check-mark').classList.toggle('hidden', !solved[i]);
+    const btn = row.querySelector('.clue-btn');
+    btn.setAttribute('aria-pressed', selClue === i ? 'true' : 'false');
+    btn.setAttribute('aria-disabled', solved[i] ? 'true' : 'false');
+    const slot = row.querySelector('.slot');
+    slot.innerHTML = '';
+    let note = '';
+    if (w < 0) {
+      slot.innerHTML = '<span class="empty"></span>';
+    } else {
+      const word = WORDS[w], ci = circleIndex(word, c.pos);
+      [...word].forEach((ch, k) => {
+        const s = document.createElement('span');
+        if (ch === ' ') { s.className = 'sp'; slot.appendChild(s); return; }
+        s.className = 'ch' + (k === ci ? ' circ' : '');
+        s.textContent = ch;
+        slot.appendChild(s);
+      });
+      if (ci < 0) note = word + ' is too short to have a letter ' + c.pos + '.';
+      if (wrong[i] && !solved[i]) note = (note ? note + ' ' : '') + 'Not this one — tap another answer, or Unpair.';
+    }
+    row.querySelector('.note').textContent = note;
+    const status = solved[i] ? 'matched, right' : w < 0 ? 'no answer yet' : wrong[i] ? 'not right' : 'paired';
+    const circ = w >= 0 ? circledLetter(w, c.pos) : '';
+    btn.setAttribute('aria-label', (i + 1) + '. ' + c.clue + ', letter ' + c.pos + '. ' +
+      (w >= 0 ? WORDS[w] + ', circled ' + (circ || 'nothing') + ', ' : '') + status);
+    row.querySelector('.unpair').classList.toggle('hidden', w < 0 || solved[i]);
+    row.querySelector('.unpair').setAttribute('aria-label', 'Unpair clue ' + (i + 1));
+  }
+
+  function renderNow() {
+    const el = $('now-matching');
+    const anyOpen = CLUES.some((c, i) => !solved[i]);
+    $('btn-prev').disabled = $('btn-next').disabled = !anyOpen;
+    $('btn-prev').classList.toggle('opacity-30', !anyOpen);
+    $('btn-next').classList.toggle('opacity-30', !anyOpen);
+    el.innerHTML = '';
+    if (selWord >= 0) {
+      el.append('Now tap the clue for ');
+      const b = document.createElement('strong'); b.className = 'mono'; b.textContent = WORDS[selWord]; el.append(b);
+    } else if (selClue >= 0 && !solved[selClue]) {
+      el.append('Matching: ');
+      const b = document.createElement('strong');
+      b.textContent = (selClue + 1) + '. ' + CLUES[selClue].clue + ' (' + CLUES[selClue].pos + ')';
+      el.append(b);
+    } else if (!anyOpen) {
+      el.textContent = 'All matched!';
+    } else if (CLUES.every((c, i) => solved[i] || pair[i] >= 0)) {
+      el.textContent = mode === 'hard' ? 'Every clue has an answer. Tap Check matches below.' : 'Fix the marked clues below.';
+    } else {
+      el.textContent = 'Tap a clue, then its answer.';
+    }
+  }
+
+  function renderCircled() {
+    const host = $('circled-row');
+    host.innerHTML = '';
+    const letters = [];
+    CLUES.forEach((c, i) => {
+      const ch = pair[i] >= 0 ? circledLetter(pair[i], c.pos) : '';
+      const b = document.createElement('span');
+      b.className = 'lbox circ' + (solved[i] ? ' ok' : '');
+      b.textContent = ch;
+      host.appendChild(b);
+      letters.push(ch || 'blank');
+    });
+    host.setAttribute('aria-label', 'Circled letters, top to bottom: ' + letters.join(', '));
+  }
+
+  function renderFinalBoxes() {
+    const host = $('final-boxes');
+    host.innerHTML = '';
+    const v = finalSolved ? FINAL : finalInput.value;
+    for (let k = 0; k < FINAL.length; k++) {
+      const b = document.createElement('span');
+      b.className = 'lbox blank' + (finalSolved ? ' ok' : finalWrong ? ' bad' : '');
+      b.textContent = v[k] || '';
+      host.appendChild(b);
+    }
+    finalInput.classList.toggle('bad', finalWrong && !finalSolved);
+    finalInput.setAttribute('aria-invalid', finalWrong && !finalSolved ? 'true' : 'false');
+  }
+
+  // ── Selecting and pairing ──────────────────────────────────────────────────
+  function nextOpen(from, dir) {
+    for (let k = 1; k <= N; k++) {
+      const j = ((from + dir * k) % N + N) % N;
+      if (!solved[j] && pair[j] < 0) return j;
+    }
+    for (let k = 1; k <= N; k++) {              // nothing empty left: any unlocked clue
+      const j = ((from + dir * k) % N + N) % N;
+      if (!solved[j]) return j;
+    }
+    return -1;
+  }
+
+  // Keyboard users: after choosing a clue, go to the answer words.
+  function focusBank(near) {
+    const order = wordBtns.slice(near || 0).concat(wordBtns.slice(0, near || 0));
+    const b = order.find(x => x.tabIndex === 0);
+    if (b) b.focus();
+  }
+  function focusClue(i) { rows[i].querySelector('.clue-btn').focus(); }
+
+  function onClue(i, kb) {
+    if (solved[i]) { showMsg('Clue ' + (i + 1) + ' is already matched', 'pair-msg', 'good'); return; }
+    clearMsg('pair-msg');
+    if (selWord >= 0) { const w = selWord; selWord = -1; doPair(i, w, kb, w); return; }
+    selClue = i;
+    render();
+    if (kb) focusBank(0);
+    else if (window.innerWidth < 768) $('bank-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function onWord(k, kb) {
+    const ci = clueOf(k);
+    if (ci >= 0 && solved[ci]) { showMsg(WORDS[k] + ' is already matched to clue ' + (ci + 1), 'pair-msg', 'good'); return; }
+    clearMsg('pair-msg');
+    if (selClue >= 0) { doPair(selClue, k, kb, k); return; }
+    selWord = selWord === k ? -1 : k;
+    render();
+    if (selWord === k && kb) {
+      const first = nextOpen(-1, 1);
+      if (first >= 0) focusClue(first);
+    }
+  }
+
+  function snapshot() { undoStack.push(pair.slice()); if (undoStack.length > 200) undoStack.shift(); }
+
+  // Pair clue i with word w. focusWord = word index to keep keyboard focus near.
+  function doPair(i, w, kb, focusWord) {
+    const c = CLUES[i];
+    if (pair[i] === w) { selClue = nextOpen(i, 1); render(); if (kb) focusBank(focusWord); return; }
+    if (mode === 'easy') {
+      if (w === c.answer) {
+        const other = clueOf(w); if (other >= 0) { pair[other] = -1; wrong[other] = false; }
+        pair[i] = w; solved[i] = true; wrong[i] = false;
+        T.track('mm_pair_check', { puzzle: PUZZLE_NAME, clue: i + 1, correct: true, mode, wrong_attempts: wrongCounts[i] });
+        afterLock(i, kb, focusWord);
+      } else {
+        wrongCounts[i]++;
+        T.track('mm_pair_check', { puzzle: PUZZLE_NAME, clue: i + 1, correct: false, mode, attempt: wrongCounts[i] });
+        const b = wordBtns[w];
+        b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');
+        setTimeout(() => b.classList.remove('shake'), 400);
+        selClue = i;
+        render();
+        showMsg('Not quite — ' + WORDS[w] + ' isn’t ' + (i + 1) + '. Try another.', 'pair-msg', 'bad');
+        if (kb) wordBtns[w].focus();
+      }
+      return;
+    }
+    // Hard: pair without checking. Moving a word takes it from its old clue.
+    snapshot();
+    const other = clueOf(w);
+    if (other >= 0) { pair[other] = -1; wrong[other] = false; }
+    pair[i] = w; wrong[i] = false;
+    selClue = nextOpen(i, 1);
+    if (selClue >= 0 && pair[selClue] >= 0) selClue = -1;   // every clue has an answer now
+    render();
+    save();
+    const circ = circledLetter(w, c.pos);
+    showMsg((i + 1) + ' → ' + WORDS[w] + (circ ? ' (circled ' + circ + ')' : '') + (other >= 0 && other !== i ? ' — moved from ' + (other + 1) : ''), 'pair-msg');
+    if (kb) {
+      if (selClue >= 0) focusBank(focusWord);
+      else $('btn-check-all').focus();
+    }
+  }
+
+  function afterLock(i, kb, focusWord) {
+    selClue = nextOpen(i, 1);
+    render();
+    save();
+    const circ = circledLetter(pair[i], CLUES[i].pos);
+    showMsg('Nice! Circled letter: ' + circ, 'pair-msg', 'good');
+    if (maybeComplete()) return;
+    if (CLUES.every((c, j) => solved[j])) { focusFinalArea(); return; }
+    if (kb) focusBank(focusWord);
+  }
+
+  function unpairClue(i) {
+    if (solved[i] || pair[i] < 0) return;
+    snapshot();
+    pair[i] = -1; wrong[i] = false;
+    selClue = i; selWord = -1;
+    render(); save();
+    showMsg('Clue ' + (i + 1) + ' unpaired', 'pair-msg');
+    focusClue(i);
+  }
+
+  function undo() {
+    if (!undoStack.length) return;
+    const prev = undoStack.pop();
+    let changed = -1;
+    prev.forEach((w, i) => {
+      if (solved[i]) return;                     // matches already checked right stay put
+      if (w >= 0 && solved[clueOf(w)]) w = -1;   // that word is now matched for good elsewhere
+      if (pair[i] !== w) { if (changed < 0) changed = i; pair[i] = w; wrong[i] = false; }
+    });
+    selWord = -1;
+    if (changed >= 0) selClue = changed;
+    render(); save();
+    showMsg(changed >= 0 ? 'Undone' : 'Nothing to undo there', 'pair-msg');
+    if ($('btn-undo').disabled) { if (changed >= 0) focusClue(changed); else focusBank(0); }
+  }
+
+  function checkAll() {
+    let right = 0;
+    const bad = [];
+    CLUES.forEach((c, i) => {
+      if (solved[i] || pair[i] < 0) return;
+      if (pair[i] === c.answer) {
+        solved[i] = true; wrong[i] = false; right++;
+        T.track('mm_pair_check', { puzzle: PUZZLE_NAME, clue: i + 1, correct: true, mode, wrong_attempts: wrongCounts[i] });
+      } else {
+        wrong[i] = true; wrongCounts[i]++; bad.push(i);
+        T.track('mm_pair_check', { puzzle: PUZZLE_NAME, clue: i + 1, correct: false, mode, attempt: wrongCounts[i] });
+        const r = rows[i]; r.classList.remove('shake'); void r.offsetWidth; r.classList.add('shake');
+      }
+    });
+    if (bad.length) selClue = bad[0];
+    else if (selClue >= 0 && solved[selClue]) selClue = nextOpen(selClue, 1);
+    render(); save();
+    const which = 'check ' + bad.map(i => '#' + (i + 1)).join(', ');
+    if (!right && !bad.length) showMsg('Pair a clue with an answer, then check', 'check-msg');
+    else if (!bad.length)      showMsg(right === 1 ? 'That match is right!' : 'All ' + right + ' are right!', 'check-msg', 'good');
+    else if (!right)           showMsg('Not right yet — ' + which, 'check-msg', 'bad');
+    else                       showMsg(right + ' right — ' + which, 'check-msg', 'bad');
+    if (maybeComplete()) return;
+    if (bad.length) {
+      focusClue(bad[0]);
+      rows[bad[0]].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else if (CLUES.every((c, i) => solved[i])) focusFinalArea();
+  }
+
+  // Focus the circled letters (no on-screen keyboard pops up) so focus never lands on the page body.
+  function focusFinalArea() {
+    if (finalSolved) return;
+    const el = $('circled-row');
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  // ── Final answer ───────────────────────────────────────────────────────────
+  function setFinal(v) {
+    v = cleanLetters(v).slice(0, FINAL.length);
+    if (finalInput.value !== v) finalInput.value = v;
+    finalWrong = false;
+    clearMsg('final-msg');
+    renderFinalBoxes();
+    $('btn-final-clear').disabled = finalSolved || !finalInput.value;
+    save();
+    if (mode === 'easy' && v.length === FINAL.length) checkFinal();
+  }
+
+  function checkFinal() {
+    if (finalSolved) return;
+    const v = finalInput.value;
+    if (!v) { showMsg('Type the Final Answer first', 'final-msg'); return; }
+    if (v.length < FINAL.length) { showMsg(FINAL.length + ' letters needed — you have ' + v.length, 'final-msg'); return; }
+    if (v === FINAL) {
+      T.track('mm_final_check', { puzzle: PUZZLE_NAME, correct: true, mode, wrong_attempts: finalWrongCount, matched: solved.filter(Boolean).length });
+      applyFinalSolved();
+      $('sr-status').textContent = 'That’s it! +5 points';
+      if (!maybeComplete()) {
+        $('final-status').focus({ preventScroll: true });
+      }
+      return;
+    }
+    finalWrong = true;
+    finalWrongCount++;
+    T.track('mm_final_check', { puzzle: PUZZLE_NAME, correct: false, mode, attempt: finalWrongCount });
+    renderFinalBoxes(); save();
+    const bx = $('final-boxes');
+    bx.classList.remove('shake'); void bx.offsetWidth; bx.classList.add('shake');
+    showMsg('Not quite — keep going!', 'final-msg', 'bad');
+  }
+
+  function applyFinalSolved() {
+    finalSolved = true;
+    finalInput.value = FINAL;
+    finalInput.readOnly = true;
+    finalInput.classList.add('hidden');
+    $('final-controls').classList.add('hidden');
+    $('final-boxes').removeAttribute('aria-hidden');
+    $('final-boxes').setAttribute('role', 'img');
+    $('final-boxes').setAttribute('aria-label', 'Final Answer: ' + FINAL);
+    clearMsg('final-msg');
+    const st = $('final-status');
+    st.textContent = '✓ That’s it! +5 points';
+    st.classList.remove('hidden');
+    renderFinalBoxes();
+    updateProgress();
+    save();
+  }
+
+  // ── Score / progress / completion ──────────────────────────────────────────
+  function score() { return solved.filter(Boolean).length + (finalSolved ? 5 : 0); }
+
+  function updateProgress() {
+    $('progress-label').textContent = solved.filter(Boolean).length + ' / ' + N + ' matched';
+    $('score-display').textContent = score();
+    $('hard-controls').classList.toggle('hidden', mode !== 'hard' || solved.every(Boolean));
+  }
+
+  function maybeComplete() {
+    if (completed || !finalSolved || !solved.every(Boolean)) return false;
+    completed = true;
+    if (!restoring) T.track('mm_complete', {
+      puzzle: PUZZLE_NAME, mode,
+      seconds: Math.round((Date.now() - t0) / 1000),
+      total_wrong: wrongCounts.reduce((s, n) => s + n, 0) + finalWrongCount,
+    });
+    const comp = $('completion');
+    comp.classList.remove('hidden');
+    comp.innerHTML =
+      '<div class="completion-card">' +
+        '<p class="text-sky-200 text-xs font-semibold tracking-widest uppercase mb-1">Final Answer<\/p>' +
+        '<p class="font-serif text-3xl md:text-4xl font-bold tracking-wide mb-3">' + FINAL + '<\/p>' +
+        '<p class="text-sky-100 text-sm mb-4">' + CLUES.map(c => WORDS[c.answer]).join(' • ') + '<\/p>' +
+        '<p class="text-lg font-semibold mb-1">Puzzle complete!<\/p>' +
+        '<p class="text-sky-100 text-sm">' + score() + ' out of ' + MAX_SCORE + ' points<\/p>' +
+      '<\/div>';
+    if (!restoring) {
+      comp.focus({ preventScroll: true });
+      setTimeout(() => { if (document.activeElement === document.body) comp.focus({ preventScroll: true }); comp.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 400);
+    }
+    return true;
+  }
+
+  // ── Mode ───────────────────────────────────────────────────────────────────
+  function setMode(m) {
+    if (m === mode && document.querySelector('.mode-btn[aria-pressed]')) return;
+    mode = m;
+    document.querySelectorAll('.mode-btn').forEach(b => {
+      const on = b.dataset.mode === mode;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.classList.toggle('bg-[#1e3a5f]', on);
+      b.classList.toggle('text-white', on);
+      b.classList.toggle('text-gray-500', !on);
+    });
+    $('mode-help').textContent = mode === 'easy'
+      ? 'Easy: each match is checked as soon as you make it; the Final Answer when it’s full.'
+      : 'Hard: matches are checked when you tap Check matches; the Final Answer when you tap Check.';
+    if (mode === 'easy') {
+      // Check pairs made in Hard; right ones lock, wrong ones stay marked so they can be changed.
+      CLUES.forEach((c, i) => {
+        if (solved[i] || pair[i] < 0) return;
+        if (pair[i] === c.answer) solved[i] = true; else wrong[i] = true;
+      });
+      if (selClue >= 0 && solved[selClue]) selClue = nextOpen(selClue, 1);
+    }
+    render();
+    save();
+    maybeComplete();
+  }
+
+  // ── Saved progress (this browser only) ─────────────────────────────────────
+  const SAVE_KEY = 'rebel-matchmaking-05272026';
+  function save() {
+    if (restoring) return;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        v: 1, mode, pair: pair.slice(), solved: solved.slice(), wrong: wrong.slice(),
+        final: finalInput.value, finalSolved, finalWrong,
+      }));
+    } catch (e) {}
+  }
+  function restore() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) {}
+    if (!d || d.v !== 1 || !Array.isArray(d.pair)) return 'easy';
+    const seen = new Set();
+    CLUES.forEach((c, i) => {
+      const w = d.pair[i];
+      if (!Number.isInteger(w) || w < 0 || w >= WORDS.length || seen.has(w)) return;
+      seen.add(w);
+      pair[i] = w;
+      // A saved "solved" only counts if the pair really is right.
+      if (Array.isArray(d.solved) && d.solved[i] === true && w === c.answer) solved[i] = true;
+      else if (Array.isArray(d.wrong) && d.wrong[i] === true && w !== c.answer) wrong[i] = true;
+    });
+    if (d.finalSolved === true) applyFinalSolved();
+    else if (typeof d.final === 'string') {
+      finalInput.value = cleanLetters(d.final).slice(0, FINAL.length);
+      finalWrong = d.finalWrong === true && finalInput.value.length === FINAL.length && finalInput.value !== FINAL;
+    }
+    return d.mode === 'hard' ? 'hard' : 'easy';
+  }
+
+  // ── Init ───────────────────────────────────────────────────────────────────
+  build();
+  const savedMode = restore();
+  selClue = nextOpen(-1, 1);
+  mode = savedMode;
+  setMode(savedMode);
+  render();
+  maybeComplete();
+  restoring = false;
+  save();
+  try {
+    if (sessionStorage.getItem(SAVE_KEY + '-reset')) {
+      sessionStorage.removeItem(SAVE_KEY + '-reset');
+      window.scrollTo(0, 0);
+      focusClue(0);
+    }
+  } catch (e) {}
+
+  $('mode-toggle').addEventListener('click', e => {
+    const m = e.target.closest('[data-mode]')?.dataset.mode;
+    if (m) setMode(m);
+  });
+  $('btn-prev').addEventListener('click', () => {
+    const j = nextOpen(selClue < 0 ? 0 : selClue, -1);
+    if (j >= 0) { selClue = j; selWord = -1; clearMsg('pair-msg'); render(); }
+  });
+  $('btn-next').addEventListener('click', () => {
+    const j = nextOpen(selClue < 0 ? -1 : selClue, 1);
+    if (j >= 0) { selClue = j; selWord = -1; clearMsg('pair-msg'); render(); }
+  });
+  // Arrow keys move between answer words.
+  $('word-bank').addEventListener('keydown', ev => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.key)) return;
+    const live = wordBtns.filter(b => b.tabIndex === 0);
+    const at = live.indexOf(document.activeElement);
+    if (at < 0 || !live.length) return;
+    ev.preventDefault();
+    let j = at;
+    if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') j = (at - 1 + live.length) % live.length;
+    else if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') j = (at + 1) % live.length;
+    else if (ev.key === 'Home') j = 0;
+    else j = live.length - 1;
+    live[j].focus();
+  });
+  // Escape clears the current selection.
+  document.addEventListener('keydown', ev => {
+    if (ev.key !== 'Escape' || (selClue < 0 && selWord < 0)) return;
+    selWord = -1; selClue = -1; clearMsg('pair-msg'); render();
+  });
+  $('btn-undo').addEventListener('click', undo);
+  $('btn-check-all').addEventListener('click', checkAll);
+  finalInput.addEventListener('input', () => setFinal(finalInput.value));
+  finalInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); checkFinal(); } });
+  $('final-boxes').addEventListener('click', () => { if (!finalSolved) finalInput.focus(); });
+  $('btn-final-check').addEventListener('click', checkFinal);
+  $('btn-final-clear').addEventListener('click', () => {
+    if (finalSolved || !finalInput.value) return;
+    setFinal('');
+    finalInput.focus();
+  });
+  let resetTimer = null;
+  $('btn-reset').addEventListener('click', () => {
+    const b = $('btn-reset');
+    if (!resetTimer) {
+      b.textContent = 'Press again to start over';
+      resetTimer = setTimeout(() => { b.textContent = 'Start over'; resetTimer = null; }, 4000);
+      return;
+    }
+    try { localStorage.removeItem(SAVE_KEY); sessionStorage.setItem(SAVE_KEY + '-reset', '1'); } catch (e) {}
+    restoring = true;   // don't re-save on the way out
+    try { history.scrollRestoration = 'manual'; } catch (e) {}
+    location.reload();
+  });
+
+  T.track('mm_loaded', { puzzle: PUZZLE_NAME });
+  </script>
+</body>
+</html>
