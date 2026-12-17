@@ -367,6 +367,12 @@
     clearTimeout(msgTimers.get(el));
     msgTimers.set(el, setTimeout(() => { el.textContent = ''; }, 3000));
   }
+  function clearMsg(where) {
+    const el = typeof where === 'string' ? $(where) : where;
+    clearTimeout(msgTimers.get(el));
+    el.textContent = '';
+    el.classList.remove('good', 'bad');
+  }
   const entryMsg = i => document.querySelector('[data-entry="' + i + '"] .cg-msg');
 
   // ── Entries ────────────────────────────────────────────────────────────────
@@ -405,7 +411,14 @@
       input.addEventListener('keydown', ev => {
         if (ev.key === 'Enter') {
           ev.preventDefault();
-          if (mode === 'hard') { checkAll(); }
+          if (mode === 'hard') {
+            checkAll();
+            // The answer was right and its box is now hidden: move on instead of losing focus.
+            if (solved[i] && (document.activeElement === document.body || document.activeElement === input)) {
+              if (!solved.every(Boolean)) focusNext(i);
+              else if (!connSolved) focusConnArea();
+            }
+          }
           else if (input.value.length < n) { showToast(n + ' letters needed', entryMsg(i)); }
           else focusNext(i);
         }
@@ -570,6 +583,7 @@
     v = cleanLetters(v).slice(0, FINAL_FLAT.length);
     if (v === connInput.value && v === connPrev) return;
     if (record && connPrev !== v) { undoStack.push(connPrev); if (undoStack.length > 200) undoStack.shift(); }
+    if (v !== connPrev) clearMsg('conn-msg');
     connInput.value = v;
     connPrev = v;
     connWrong = false;
@@ -631,6 +645,7 @@
       $('conn-boxes').removeAttribute('aria-hidden');
       $('conn-boxes').setAttribute('role', 'img');
       $('conn-boxes').setAttribute('aria-label', 'The connection: ' + FINAL);
+      clearMsg('conn-msg');
       const st = $('conn-status');
       st.textContent = '✓ That’s it! +5 points';
       st.classList.remove('hidden');
@@ -689,7 +704,11 @@
         '<p class="text-lg font-semibold mb-1">Puzzle complete!<\/p>' +
         '<p class="text-sky-100 text-sm">' + score() + ' out of ' + MAX_SCORE + ' points<\/p>' +
       '<\/div>';
-    if (!restoring) setTimeout(() => { comp.focus({ preventScroll: true }); comp.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 400);
+    // Focus the card right away (the connection box just disappeared), then scroll to it.
+    if (!restoring) {
+      comp.focus({ preventScroll: true });
+      setTimeout(() => { if (document.activeElement === document.body) comp.focus({ preventScroll: true }); comp.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 400);
+    }
     return true;
   }
 
@@ -789,7 +808,7 @@
   $('btn-undo').addEventListener('click', () => {
     if (connSolved || !undoStack.length) return;
     const prev = undoStack.pop();
-    connInput.value = prev; connPrev = prev; connWrong = false;
+    connInput.value = prev; connPrev = prev; connWrong = false; clearMsg('conn-msg');
     renderConnBoxes(); renderBank();
     if ($('btn-undo').disabled && document.activeElement === document.body) $('btn-conn-check').focus({ preventScroll: true });
   });
