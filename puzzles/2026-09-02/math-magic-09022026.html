@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <base href="https://rebel-the-dog.com/">
+  <title>Math Magic &bull; Rebel's Blog</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: { navy: '#1e3a5f', 'navy-dark': '#16304f' },
+          fontFamily: {
+            serif: ['Playfair Display', 'Georgia', 'serif'],
+            sans:  ['Inter', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="alternate" type="application/rss+xml" title="Rebel's Blog" href="feed.xml">
+  <style>
+    @keyframes shake   { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-5px)} 40%,80%{transform:translateX(5px)} }
+    @keyframes popIn   { 0%{transform:scale(0.6);opacity:0} 70%{transform:scale(1.1)} 100%{transform:scale(1);opacity:1} }
+    @keyframes fadeUp  { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+
+    body { font-family: 'Inter', sans-serif; }
+
+    /* Visible focus ring on every control */
+    a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+      outline: 3px solid #f59e0b; outline-offset: 2px;
+    }
+    .fb-chip:has(input:focus-visible) { outline: 3px solid #f59e0b; outline-offset: 2px; }
+    /* The Easy/Hard toggle clips anything outside its buttons, so draw their ring inside */
+    .mode-btn:focus-visible { outline-offset: -3px; }
+
+    /* Leave room for the sticky nav and score bar when scrolling to something */
+    .mm-row, .mm-final, #completion, #hard-controls, .msg { scroll-margin-top: calc(var(--nav-h, 56px) + 3rem); scroll-margin-bottom: 1rem; }
+
+    /* ── Sticky score bar ─────────────────────────────────────────────── */
+    #scorebar { position: sticky; top: var(--nav-h, 56px); z-index: 30; }
+
+    /* ── The chain: clue, answer, running total; the instruction between rows ── */
+    /* Words never break mid-word; long clues wrap between words only. */
+    .mm-chain, .mm-chain *, #example, #example * { overflow-wrap: normal; word-break: normal; hyphens: manual; -webkit-hyphens: manual; }
+    .mm-head { display: none; }
+    .mm-row {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'clue clue' 'ans tot' 'msg msg';
+      column-gap: .6rem; row-gap: .35rem; align-items: end;
+    }
+    .mm-clue { grid-area: clue; display: block; font-size: 15px; line-height: 1.35; color: #1c1917; }
+    .mm-clue .n { display: inline-block; min-width: 1.6rem; font-size: 13px; font-weight: 700; color: #1e3a5f; }
+    .mm-tag { font-size: 13px; font-weight: 700; white-space: nowrap; }
+    .mm-tag:empty { display: none; }
+    .mm-tag.right { color: #15803d; }
+    .mm-ans { grid-area: ans; min-width: 0; }
+    .mm-tot { grid-area: tot; min-width: 0; }
+    .mm-lbl { display: block; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: #6b7280; margin-bottom: .15rem; }
+    .mm-input {
+      width: 100%; min-height: 44px; border: 2px solid #d6d3d1; border-radius: 8px; padding: 6px 10px;
+      font-size: 1.05rem; font-weight: 700; text-align: center; color: #1c1917; background: #fff;
+      font-variant-numeric: tabular-nums; transition: background-color .12s, border-color .12s;
+    }
+    .mm-input:focus { border-color: #1e3a5f; outline: none; box-shadow: 0 0 0 2px #1e3a5f33; }
+    .mm-input:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+    .mm-input.right { border-color: #16a34a; background: #f0fdf4; color: #14532d; }
+    .mm-input.wrong { border-color: #dc2626; background: #fef2f2; color: #b91c1c; }
+    .mm-input.shake { animation: shake .35s ease; }
+    .mm-totval {
+      display: flex; align-items: center; justify-content: center; min-height: 44px; border-bottom: 2px solid #cbd5e1;
+      font-size: 1rem; color: #374151; font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    .mm-totval.empty { color: #9ca3af; }
+    .mm-row .msg { grid-area: msg; }
+    .mm-row .msg:not(.on) { display: none; }
+    .mm-conn {
+      text-align: center; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 14px; line-height: 1.3;
+      color: #57534e; padding: .55rem 0 .5rem; position: relative;
+    }
+    .mm-conn::before { content: '↓'; display: block; font-style: normal; font-size: 12px; color: #9aa6b2; line-height: 1; margin-bottom: .1rem; }
+    .mm-final { border-top: 2px solid #1e3a5f; margin-top: .9rem; padding-top: .8rem; }
+    .mm-final .mm-clue { font-family: Georgia, 'Times New Roman', serif; font-size: 1.1rem; font-weight: 700; color: #1e3a5f; }
+    .mm-final .mm-clue .pts { font-family: 'Inter', sans-serif; font-size: 12px; font-weight: 500; color: #6b7280; }
+    .mm-final .mm-input { font-size: 1.2rem; border-color: #1e3a5f; }
+    .mm-final .mm-input.right { border-color: #16a34a; }
+    .mm-final .mm-input.wrong { border-color: #dc2626; }
+
+    /* Wide screens: the printable's columns — clue, ANSWER, RUNNING TOTAL */
+    @media (min-width: 640px) {
+      .mm-head, .mm-row { display: grid; grid-template-columns: minmax(0, 1fr) 8rem 8rem; grid-template-areas: 'clue ans tot' 'msg msg msg'; column-gap: 1rem; }
+      .mm-head { align-items: end; margin-bottom: .4rem; }
+      .mm-head span { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #6b7280; text-align: center; }
+      .mm-head span:first-child { text-align: left; }
+      .mm-row { align-items: center; }
+      .mm-row .mm-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      .mm-conn { padding-right: 17rem; }
+      .mm-final .mm-row { grid-template-areas: 'clue ans tot' 'msg msg msg'; }
+    }
+
+    /* Example (from the printable): same columns, read-only */
+    .ex-row { display: grid; grid-template-columns: minmax(0, 1fr) 4.25rem 4.25rem; column-gap: .5rem; align-items: start; font-size: 14px; line-height: 1.35; }
+    .ex-row .v { text-align: center; font-weight: 700; color: #1e3a5f; font-variant-numeric: tabular-nums; }
+    .ex-row .t { text-align: center; color: #57534e; font-variant-numeric: tabular-nums; }
+    .ex-head span { font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: #78716c; text-align: center; line-height: 1.2; }
+    .ex-conn { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 13px; color: #78716c; text-align: center; padding: .2rem 0; }
+    .ex-final { border-top: 1.5px solid #1e3a5f; margin-top: .4rem; padding-top: .4rem; font-weight: 700; }
+
+    /* ── Messages: shown in place, next to the part of the puzzle they're about ── */
+    .msg { font-size: .875rem; font-weight: 500; color: #374151; }
+    .msg.on { min-height: 1.3rem; margin-top: .1rem; }
+    .msg.bad { color: #b91c1c; }
+    .msg.good { color: #15803d; }
+
+    /* Hint links: full-size tap targets */
+    .hint-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 .5rem; }
+    details > summary { list-style: none; }
+    details > summary::-webkit-details-marker { display: none; }
+
+    .completion-card {
+      background: linear-gradient(135deg, #1e3a5f 0%, #2d5a9e 100%);
+      border-radius: 16px; padding: 1.75rem 1.25rem;
+      color: #fff; text-align: center;
+      animation: fadeUp .5s ease both;
+    }
+    .key-list { display: inline-grid; grid-template-columns: auto auto auto; column-gap: .75rem; row-gap: .2rem; text-align: left; font-variant-numeric: tabular-nums; }
+    .key-list .n { color: #bae6fd; text-align: right; }
+    .key-list .eq { color: #e0f2fe; }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+  <!-- Navigation -->
+  <nav class="bg-[#1e3a5f] sticky top-0 z-50 shadow-lg">
+    <div class="max-w-5xl mx-auto px-3 sm:px-5 min-h-[56px] sm:h-14 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 sm:gap-4">
+      <a href="" class="flex items-center min-h-[44px] sm:min-h-0 font-serif text-base sm:text-lg font-bold text-white hover:text-amber-200 transition-colors shrink-0">Rebel's Blog</a>
+      <div class="ml-auto flex items-center gap-0 sm:gap-2 text-xs sm:text-sm font-medium">
+        <a href="" class="flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-1 sm:px-3 py-1.5 rounded-md transition-colors text-sky-200 hover:text-white hover:bg-[#162d4a]">Home</a>
+        <a href="posts/" class="flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-1 sm:px-3 py-1.5 rounded-md transition-colors text-sky-200 hover:text-white hover:bg-[#162d4a]">Posts</a>
+        <a href="puzzles.html" class="flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-1 sm:px-3 py-1.5 rounded-md transition-colors text-white bg-[#0f2035]">Puzzles</a>
+        <a href="about.html" class="hidden sm:flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-1 sm:px-3 py-1.5 rounded-md transition-colors text-sky-200 hover:text-white hover:bg-[#162d4a]">About</a>
+        <a href="feed.xml" class="flex items-center justify-center min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-2 py-1.5 text-sky-300 hover:text-orange-400 transition-colors" title="RSS Feed">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="19" r="3"/><path d="M4 4a16 16 0 0 1 16 16h-3A13 13 0 0 0 4 7V4z"/><path d="M4 11a9 9 0 0 1 9 9H10a6 6 0 0 0-6-6v-3z"/></svg>
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Header -->
+  <header class="bg-[#1e3a5f] text-white py-4 md:py-8 px-4 text-center">
+    <p id="hdr-date" class="text-sky-300 text-xs font-semibold tracking-widest uppercase mb-1"></p>
+    <h1 class="font-serif text-2xl md:text-4xl font-bold mb-1">Math Magic</h1>
+    <p class="text-blue-100 text-sm">By Rebel's Dad</p>
+  </header>
+
+  <!-- Score (stays in view below the nav) -->
+  <div id="scorebar" class="bg-white/95 backdrop-blur border-b border-gray-200 shadow-sm">
+    <div class="max-w-xl md:max-w-3xl mx-auto px-4 py-1.5 flex items-center justify-between gap-3">
+      <p id="progress-label" class="text-xs font-semibold text-gray-500"></p>
+      <p class="text-xs font-semibold text-gray-500">Score <span id="score-display" class="text-[#1e3a5f] text-sm font-bold">0</span> / <span id="score-max"></span></p>
+    </div>
+  </div>
+
+  <main class="max-w-xl md:max-w-3xl mx-auto px-4 py-5 space-y-4">
+
+    <!-- Instructions (wording from the printable; filled in from PUZZLE below) -->
+    <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-800 leading-relaxed">
+      <div id="intro"></div>
+      <p id="scoring" class="mt-2"></p>
+      <p id="howto" class="mt-2 text-amber-700/80 text-xs"></p>
+      <details id="example-wrap" class="mt-1">
+        <summary class="inline-flex items-center min-h-[44px] text-xs font-semibold text-[#1e3a5f] underline cursor-pointer">Example</summary>
+        <div id="example" class="bg-white border border-amber-200 rounded-lg p-3 mb-2 text-stone-700"></div>
+      </details>
+      <div id="hints" class="text-xs text-amber-700/80 flex flex-wrap items-center">
+        <span class="mr-1">Hints from this week's puzzles:</span>
+        <span id="hint-links" class="inline-flex items-center"></span>
+      </div>
+    </div>
+
+    <!-- Mode toggle -->
+    <div>
+      <div class="flex rounded-xl border border-gray-200 bg-white overflow-hidden shadow-sm" id="mode-toggle" role="group" aria-label="Mode">
+        <button data-mode="easy" class="mode-btn flex-1 min-h-[44px] py-2 text-sm font-semibold transition-colors">Easy</button>
+        <button data-mode="hard" class="mode-btn flex-1 min-h-[44px] py-2 text-sm font-semibold transition-colors border-l border-gray-200">Hard</button>
+      </div>
+      <p id="mode-help" class="text-xs text-gray-500 text-center mt-1.5"></p>
+    </div>
+
+    <!-- The chain: one row per clue, the instruction between rows, then the Final Answer -->
+    <div id="chain-card" class="bg-white border border-gray-200 rounded-xl px-3 sm:px-4 py-4 shadow-sm">
+      <div class="mm-chain">
+        <div class="mm-head" aria-hidden="true"><span>Clue</span><span>Answer</span><span>Running total</span></div>
+        <ol id="chain" class="list-none p-0 m-0"></ol>
+        <div class="mm-final">
+          <div class="mm-row" id="final-row">
+            <label class="mm-clue" for="in-final"><span id="final-label"></span> <span class="pts" id="final-pts"></span> <span class="mm-tag" id="final-tag"></span></label>
+            <div class="mm-ans">
+              <span class="mm-lbl" aria-hidden="true">Answer</span>
+              <input id="in-final" class="mm-input" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+            </div>
+            <div class="mm-tot" aria-hidden="true"></div>
+            <p id="final-msg" class="msg" aria-hidden="true"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="hard-controls" class="hidden">
+      <button id="btn-check" class="w-full min-h-[44px] py-2.5 rounded-xl bg-[#1e3a5f] text-white text-sm font-semibold hover:bg-[#162d4a]">Check</button>
+      <p id="check-msg" class="msg text-center" aria-hidden="true"></p>
+    </div>
+
+    <!-- Completion (hidden until solved) -->
+    <div id="completion" class="hidden" tabindex="-1"></div>
+
+    <div class="text-center">
+      <button id="btn-reset" class="min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold text-gray-500 underline hover:text-[#1e3a5f]">Start over</button>
+    </div>
+
+  </main>
+
+  <!-- ── Feedback ────────────────────────────────────────────────────────── -->
+  <style>
+  .fb-chip{cursor:pointer;display:inline-flex;align-items:center;min-height:44px;padding:.375rem .875rem;border:1.5px solid #d6d3d1;border-radius:9999px;font-size:.875rem;color:#57534e;transition:all .15s;user-select:none}
+  .fb-chip:has(input:checked){border-color:#1e3a5f;background:#1e3a5f;color:#fff}
+  .fb-chip:hover:not(:has(input:checked)){border-color:#1e3a5f;color:#1e3a5f}
+  </style>
+  <section id="puzzle-feedback" class="max-w-2xl mx-auto px-5 py-8 mt-2 border-t border-stone-200">
+    <h2 class="font-serif text-lg font-bold text-stone-800 mb-4">How&rsquo;d we do?</h2>
+    <form id="fb-form" action="https://formspree.io/f/__FORMSPREE_ID__" method="POST">
+      <input type="hidden" name="puzzle" value="Math Magic 09022026">
+      <input type="hidden" name="_subject" value="Puzzle Feedback: Math Magic 09022026">
+      <div class="mb-4">
+        <p class="text-sm font-medium text-stone-700 mb-2">Like this puzzle?</p>
+        <div class="flex gap-2 flex-wrap">
+          <label class="fb-chip"><input type="radio" name="liked" value="Yes" class="sr-only"><span>&#x1F44D; Yes</span></label>
+          <label class="fb-chip"><input type="radio" name="liked" value="Meh" class="sr-only"><span>&#x1F937; Meh</span></label>
+          <label class="fb-chip"><input type="radio" name="liked" value="No"  class="sr-only"><span>&#x1F44E; No</span></label>
+        </div>
+      </div>
+      <div class="mb-4">
+        <p class="text-sm font-medium text-stone-700 mb-2">How was the difficulty?</p>
+        <div class="flex gap-2 flex-wrap">
+          <label class="fb-chip"><input type="radio" name="difficulty" value="Too Easy"   class="sr-only"><span>Too Easy</span></label>
+          <label class="fb-chip"><input type="radio" name="difficulty" value="Just Right" class="sr-only"><span>Just Right</span></label>
+          <label class="fb-chip"><input type="radio" name="difficulty" value="Too Hard"   class="sr-only"><span>Too Hard</span></label>
+        </div>
+      </div>
+      <div id="fb-comment-wrap" style="max-height:0;overflow:hidden;transition:max-height .35s ease">
+        <div class="pb-4 px-1">
+          <textarea name="comment" placeholder="Anything else to add? (optional)" rows="3" tabindex="-1"
+            class="w-full border border-stone-300 rounded-lg px-3 py-2 text-sm text-stone-800 resize-none focus:outline-none focus:ring-2 focus:ring-[#1e3a5f]"></textarea>
+          <button type="submit" tabindex="-1"
+            class="mt-2 min-h-[44px] px-5 py-2 bg-[#1e3a5f] text-white rounded-lg text-sm font-medium hover:bg-[#162d4a] transition-colors">
+            Send feedback
+          </button>
+        </div>
+      </div>
+      <p id="fb-thanks" class="hidden text-sm text-green-700 font-medium mt-2">Thanks for the feedback! &#x1F43E;</p>
+    </form>
+    <p class="text-xs text-stone-400 mt-4">Like the puzzle? Buy Rebel&rsquo;s Dad or Rebel a drink or Pup Cup. Find a mistake? Rebel&rsquo;s Dad will buy you a drink (but Rebel would still prefer a Pup Cup).</p>
+  </section>
+  <script>
+  (function(){
+    var wrap = document.getElementById('fb-comment-wrap');
+    var opened = false;
+    function openForm(){
+      if(opened) return;
+      opened = true;
+      wrap.style.maxHeight = '300px';
+      wrap.querySelectorAll('textarea, button').forEach(function(el){ el.removeAttribute('tabindex'); });
+    }
+    document.querySelectorAll('#fb-form input[type="radio"]').forEach(function(r){
+      r.addEventListener('change', openForm);
+    });
+    var form = document.getElementById('fb-form');
+    form.addEventListener('submit', function(e){
+      e.preventDefault();
+      fetch(form.action, {method:'POST', body: new FormData(form), headers:{Accept:'application/json'}})
+        .then(function(){
+          document.getElementById('fb-thanks').classList.remove('hidden');
+          form.querySelector('button[type="submit"]').disabled = true;
+        })
+        .catch(function(){});
+    });
+  }());
+  </script>
+
+  <footer class="bg-[#1e3a5f] mt-12">
+    <div class="max-w-5xl mx-auto px-5 py-6 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <span class="font-serif text-sky-200 text-sm">&copy; 2026 Rebel's Blog</span>
+      <div class="flex items-center gap-4 text-sm">
+        <a href="feed.xml"   class="text-sky-300 hover:text-stone-300 transition-colors">RSS Feed</a>
+        <a href="about.html" class="text-sky-300 hover:text-stone-300 transition-colors">About</a>
+      </div>
+    </div>
+    <div class="border-t border-[#2d4f7a] text-center py-3">
+      <p class="text-sky-300 text-xs">This puzzle is licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" class="underline hover:text-white transition-colors">CC BY-SA 4.0</a>.</p>
+    </div>
+  </footer>
+
+  <div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
+  <script>
+  // ══ Puzzle content (word for word from the printable, rebel-puzzles/2026-09-02) ══
+  // To reuse for another week, change only this block.
+  //  entries: the clues top to bottom. op is how the answer joins the running total:
+  //           'start' (first clue), '+', '-', '*', '/', '^' (raise to the power of).
+  //           connector is the printed instruction shown between this clue and the one above.
+  //  a / target: base64 (UTF-8) of JSON { ans } so answers aren't readable in view-source.
+  //           Encode with: btoa(JSON.stringify({ ans: 60 }))
+  //  Answers are whole numbers; the player types digits (spaces and thousands commas ignored).
+  const PUZZLE = {
+    name: 'Math Magic 09022026',
+    saveKey: 'rebel-math-magic-09022026',
+    date: 'September 2, 2026',
+    intro: 'Answer each clue with a number, then follow the instruction beneath it. Work strictly top to bottom — each step acts on the <strong>running total so far</strong>, NOT on the individual numbers. The final result will be the answer to life, the universe, and everything.',
+    scoring: '<strong>1 point</strong> per correct answer (10 possible), plus <strong>5 points</strong> for the correct final result.',
+    howto: 'Type a number for each clue. The running total is worked out from your answers as you go.',
+    finalLabel: 'Final Answer',
+    finalPoints: 5,
+    target: 'eyJhbnMiOiA0Mn0=',
+    hints: [
+      { label: 'Crossword', href: 'https://rebel-the-dog.com/puzzles/2026-09-02/crossword-09022026.html' },
+      { label: 'Clean Up!', href: 'https://rebel-the-dog.com/puzzles/2026-09-02/clean-up-09022026.html' },
+    ],
+    entries: [
+      { clue: 'Regular season home runs hit by Cal Raleigh in 2025', op: 'start', a: 'eyJhbnMiOiA2MH0=' },
+      { clue: 'Character played by Millie Bobby Brown on Stranger Things', op: '+', connector: 'take the total so far and add', a: 'eyJhbnMiOiAxMX0=' },
+      { clue: 'Number of children of Edmund and Violet Bridgerton', op: '-', connector: 'then take the current total and subtract', a: 'eyJhbnMiOiA4fQ==' },
+      { clue: 'Number of teaspoons in a tablespoon', op: '/', connector: 'now divide the total by', a: 'eyJhbnMiOiAzfQ==' },
+      { clue: '"My baby is a ___" — lyric from Beyoncé\'s Countdown', op: '-', connector: 'take the current total and subtract', a: 'eyJhbnMiOiAxMH0=' },
+      { clue: 'Number of counties in Washington State', op: '+', connector: 'then add', a: 'eyJhbnMiOiAzOX0=' },
+      { clue: 'Lowest positive prime number', op: '*', connector: 'now multiply the total by', a: 'eyJhbnMiOiAyfQ==' },
+      { clue: 'Vision ____: Seattle\'s traffic safety goal', op: '^', connector: 'then raise the total to the power of', a: 'eyJhbnMiOiAwfQ==' },
+      { clue: 'First half of Dictionary.com\'s 2025 Word of the Year', op: '*', connector: 'now multiply the total by', a: 'eyJhbnMiOiA2fQ==' },
+      { clue: 'Second half of Dictionary.com\'s 2025 Word of the Year', op: '*', connector: 'and finally multiply the total by', a: 'eyJhbnMiOiA3fQ==' },
+    ],
+    // The printable's worked example (page 1), shown with its answers and running totals.
+    example: {
+      caption: 'Three clues, worked through top to bottom:',
+      entries: [
+        { clue: 'Number of Dalmatians in a 1961 Disney movie', answer: 101, op: 'start' },
+        { clue: 'Number of sides on a dodecahedron', answer: 12, op: '+', connector: 'take the total so far and add' },
+        { clue: 'Number of floating bridges crossing Lake Washington', answer: 3, op: '-', connector: 'then take the current total and subtract' },
+      ],
+      target: 110,
+    },
+  };
+  // ══ End of puzzle content ══
+
+  // ── Telemetry ─────────────────────────────────────────────────────────────
+  const T = (function () {
+    const KEY  = '__POSTHOG_KEY__';
+    const HOST = 'https://us.i.posthog.com';
+    function uid() {
+      try {
+        let v = localStorage.getItem('_ruid');
+        if (!v) {
+          v = (typeof crypto !== 'undefined' && crypto.randomUUID)
+            ? crypto.randomUUID()
+            : Date.now().toString(36) + Math.random().toString(36).slice(2);
+          localStorage.setItem('_ruid', v);
+        }
+        return v;
+      } catch (e) { return 'anon'; }
+    }
+    return {
+      track: function (event, props) {
+        if (!KEY || KEY === '__POSTHOG_KEY__' || restoring) return;
+        try {
+          const payload = JSON.stringify({
+            api_key: KEY, event, distinct_id: uid(),
+            properties: Object.assign({}, props, { $current_url: location.href }),
+          });
+          if (navigator.sendBeacon) navigator.sendBeacon(HOST + '/capture/', payload);
+        } catch (e) {}
+      },
+    };
+  }());
+
+  // ── Model ──────────────────────────────────────────────────────────────────
+  const PUZZLE_NAME = PUZZLE.name;
+  const decode = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCodeAt(0))));
+  const ENTRIES = PUZZLE.entries;
+  const N = ENTRIES.length;
+  const KEYS = ENTRIES.map(e => decode(e.a).ans);
+  const TARGET = decode(PUZZLE.target).ans;
+  const FINAL_PTS = PUZZLE.finalPoints;
+  const MAX_SCORE = N + FINAL_PTS;
+  const FIN = N;                     // index of the Final Answer in the per-box arrays below
+  const OPSYM = { start: '', '+': '+', '-': '−', '*': '×', '/': '÷', '^': '^' };
+
+  // A typed answer as a whole number, null if blank, NaN if it isn't digits.
+  function parseNum(s) {
+    const t = String(s).trim().replace(/[\s,]/g, '');
+    if (!t) return null;
+    return /^\d+$/.test(t) ? parseInt(t, 10) : NaN;
+  }
+  function apply(op, total, x) {
+    switch (op) {
+      case 'start': return x;
+      case '+': return total + x;
+      case '-': return total - x;
+      case '*': return total * x;
+      case '/': return total / x;
+      case '^': return Math.pow(total, x);
+    }
+    return NaN;
+  }
+  // Numbers as the running total column shows them: whole numbers with commas, else up to 3 decimals.
+  function fmtNum(n) {
+    if (!isFinite(n)) return 'undefined';
+    if (Math.abs(n) >= 1e12) return n.toExponential(2).replace('e+', '×10^');
+    const r = Math.round(n * 1000) / 1000;
+    const s = Math.abs(r).toLocaleString('en-US', { maximumFractionDigits: 3 });
+    return (r < 0 ? '−' : '') + s;
+  }
+
+  // ── State ──────────────────────────────────────────────────────────────────
+  // Boxes 0..N-1 are the clues; box N (FIN) is the Final Answer.
+  const vals   = Array(N + 1).fill('');      // what's typed
+  const solved = Array(N + 1).fill(false);   // judged right (locked)
+  const wrong  = Array(N + 1).fill(false);   // judged wrong (still editable)
+  const judged = Array(N + 1).fill(null);    // value last judged, so blur after Enter doesn't judge twice
+  const wrongCounts = Array(N + 1).fill(0);
+  let mode = 'easy';
+  let completed = false;
+  let restoring = true;
+  const t0 = Date.now();
+
+  const $ = id => document.getElementById(id);
+  const score = () => solved.slice(0, N).filter(Boolean).length + (solved[FIN] ? FINAL_PTS : 0);
+  const allSolved = () => solved.every(Boolean);
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  // Running totals from the player's own answers; null where an answer above is missing or isn't a number.
+  function totals() {
+    const out = [];
+    let t = 0, ok = true;
+    for (let i = 0; i < N; i++) {
+      const x = parseNum(vals[i]);
+      if (!ok || x === null || isNaN(x)) { ok = false; out.push(null); continue; }
+      t = apply(ENTRIES[i].op, t, x);
+      out.push(t);
+    }
+    return out;
+  }
+
+  // ── Messages: written into a line right where the player is working, and kept in view ──
+  const msgTimers = new Map();
+  function showMsg(el, msg, kind, keep) {
+    el.textContent = msg;
+    el.classList.add('on');
+    el.classList.toggle('good', kind === 'good');
+    el.classList.toggle('bad', kind === 'bad');
+    $('sr-status').textContent = msg;
+    clearTimeout(msgTimers.get(el));
+    if (!keep) msgTimers.set(el, setTimeout(() => { el.textContent = ''; el.classList.remove('on'); }, 4500));
+    keepInView(el);
+  }
+  function clearMsg(el) { clearTimeout(msgTimers.get(el)); el.textContent = ''; el.classList.remove('on', 'good', 'bad'); }
+  function clearAllMsgs() { document.querySelectorAll('.msg').forEach(clearMsg); }
+  // Scroll just enough that el is visible below the sticky bars (scroll-margin in the CSS) and on screen.
+  function keepInView(el) {
+    requestAnimationFrame(() => {
+      const r = el.getBoundingClientRect();
+      const top = $('scorebar').getBoundingClientRect().bottom + 8;
+      const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      if (r.top < top || r.bottom > vh - 8) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  }
+  function shake(el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 400); }
+
+  // ── Build (once; later renders only update these elements so focus is never lost) ──
+  const B = [];   // per box: { input, tag, tot, msg }
+
+  function build() {
+    $('hdr-date').textContent = PUZZLE.date;
+    $('intro').innerHTML = PUZZLE.intro;
+    $('scoring').innerHTML = PUZZLE.scoring;
+    $('howto').textContent = PUZZLE.howto;
+    $('score-max').textContent = MAX_SCORE;
+    const hl = $('hint-links');
+    if (!PUZZLE.hints || !PUZZLE.hints.length) $('hints').classList.add('hidden');
+    else PUZZLE.hints.forEach((h, k) => {
+      if (k) hl.append(' • ');
+      const a = document.createElement('a');
+      a.href = h.href; a.className = 'hint-link text-[#1e3a5f] underline hover:text-[#9b2226]'; a.textContent = h.label;
+      hl.appendChild(a);
+    });
+
+    // Example: answers and running totals filled in, as on the printable
+    const ex = PUZZLE.example;
+    if (ex) {
+      let h = '<p class="text-xs font-semibold text-stone-500 mb-2">' + esc(ex.caption) + '</p>' +
+        '<div class="ex-row ex-head mb-1" aria-hidden="true"><span></span><span>Answer</span><span>Running total</span></div>';
+      let t = 0;
+      ex.entries.forEach((e, i) => {
+        t = apply(e.op, t, e.answer);
+        if (e.connector) h += '<p class="ex-conn">' + esc(e.connector) + '</p>';
+        h += '<div class="ex-row"><span>' + (i + 1) + '. ' + esc(e.clue) + '</span>' +
+          '<span class="v"><span class="sr-only">answer </span>' + e.answer + '</span>' +
+          '<span class="t"><span class="sr-only">running total </span>' + fmtNum(t) + '</span></div>';
+      });
+      h += '<div class="ex-row ex-final"><span>' + esc(PUZZLE.finalLabel) + '</span><span class="v">' + ex.target + '</span><span></span></div>';
+      $('example').innerHTML = h;
+    } else $('example-wrap').classList.add('hidden');
+
+    // The chain
+    ENTRIES.forEach((e, i) => {
+      const li = document.createElement('li');
+      if (e.connector) {
+        const c = document.createElement('p');
+        c.className = 'mm-conn';
+        c.textContent = e.connector;
+        li.appendChild(c);
+      }
+      const row = document.createElement('div');
+      row.className = 'mm-row';
+      row.innerHTML =
+        '<label class="mm-clue" for="in-' + i + '"><span class="n">' + (i + 1) + '.</span> <span class="txt"></span> <span class="mm-tag"></span></label>' +
+        '<div class="mm-ans"><span class="mm-lbl" aria-hidden="true">Answer</span>' +
+          '<input id="in-' + i + '" class="mm-input" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" aria-describedby="tot-' + i + '"></div>' +
+        '<div class="mm-tot"><span class="mm-lbl" aria-hidden="true">Running total</span>' +
+          '<output id="tot-' + i + '" class="mm-totval" for="in-' + i + '"></output></div>' +
+        '<p class="msg" aria-hidden="true"></p>';
+      row.querySelector('.txt').textContent = e.clue;
+      li.appendChild(row);
+      $('chain').appendChild(li);
+      B[i] = { row, input: row.querySelector('input'), tag: row.querySelector('.mm-tag'), tot: row.querySelector('output'), msg: row.querySelector('.msg') };
+    });
+    $('final-label').textContent = PUZZLE.finalLabel;
+    $('final-pts').textContent = '(' + FINAL_PTS + ' points)';
+    B[FIN] = { row: $('final-row'), input: $('in-final'), tag: $('final-tag'), tot: null, msg: $('final-msg') };
+    B.forEach((b, i) => {
+      b.input.addEventListener('input', () => onInput(i));
+      b.input.addEventListener('change', () => { if (mode === 'easy') judge(i, false); });
+      b.input.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); onEnter(i); } });
+    });
+  }
+
+  // ── Rendering ──────────────────────────────────────────────────────────────
+  function render() {
+    const tots = totals();
+    B.forEach((b, i) => {
+      if (b.input.value !== vals[i]) b.input.value = vals[i];
+      b.input.classList.toggle('right', solved[i]);
+      b.input.classList.toggle('wrong', wrong[i] && !solved[i]);
+      b.input.readOnly = solved[i];
+      if (wrong[i] && !solved[i]) b.input.setAttribute('aria-invalid', 'true'); else b.input.removeAttribute('aria-invalid');
+      const pts = i === FIN ? FINAL_PTS : 1;
+      b.tag.textContent = solved[i] ? '✓ +' + pts : wrong[i] ? '✗' : '';
+      b.tag.className = 'mm-tag ' + (solved[i] ? 'right' : wrong[i] ? 'text-red-700' : '');
+      const what = i === FIN ? PUZZLE.finalLabel : 'Clue ' + (i + 1) + ': ' + ENTRIES[i].clue;
+      b.input.setAttribute('aria-label', what + '. Your answer' + (solved[i] ? ' (right, +' + pts + ')' : wrong[i] ? ' (not right yet)' : ''));
+      if (b.tot) {
+        const t = tots[i];
+        b.tot.textContent = t === null ? '—' : fmtNum(t);
+        b.tot.classList.toggle('empty', t === null);
+        b.tot.setAttribute('aria-label', 'Running total after clue ' + (i + 1) + ': ' + (t === null ? 'not yet' : fmtNum(t)));
+      }
+    });
+    const filled = vals.filter(v => v.trim()).length;
+    $('progress-label').textContent = allSolved() ? 'Finished' : filled + ' / ' + (N + 1) + ' filled';
+    $('score-display').textContent = score();
+    $('hard-controls').classList.toggle('hidden', mode !== 'hard' || allSolved());
+  }
+
+  // ── Play ───────────────────────────────────────────────────────────────────
+  function onInput(i) {
+    if (solved[i]) return;
+    vals[i] = B[i].input.value;
+    if (wrong[i]) { wrong[i] = false; }
+    judged[i] = null;
+    if (B[i].msg.classList.contains('bad')) clearMsg(B[i].msg);
+    render(); save();
+  }
+
+  // Next box (after i) that isn't right yet, wrapping; -1 if none.
+  function nextOpen(i) {
+    for (let k = 1; k <= N + 1; k++) { const j = (i + k) % (N + 1); if (!solved[j]) return j; }
+    return -1;
+  }
+  function focusBox(j) {
+    if (j < 0) return;
+    B[j].input.focus({ preventScroll: true });
+    keepInView(B[j].row);
+  }
+
+  function onEnter(i) {
+    if (mode === 'easy' && !solved[i] && vals[i].trim()) {
+      const ok = judge(i, true);
+      if (ok === false) return;           // stay on a wrong answer so it can be fixed
+    }
+    if (completed) return;
+    // Hard: Enter on the Final Answer goes to Check.
+    if (mode === 'hard' && i === FIN) { $('btn-check').focus(); keepInView($('hard-controls')); return; }
+    const j = nextOpen(i);
+    if (j >= 0 && j !== i) focusBox(j);
+  }
+
+  // Easy mode: judge one box. Returns true/false, or null if nothing was judged.
+  function judge(i, fromEnter) {
+    if (solved[i] || completed) return null;
+    const raw = vals[i];
+    const x = parseNum(raw);
+    if (x === null) return null;
+    if (isNaN(x)) {
+      showMsg(B[i].msg, 'Numbers only — type digits, like 12.', 'bad', true);
+      if (!fromEnter) shake(B[i].input);
+      return false;
+    }
+    if (judged[i] === raw) return wrong[i] ? false : null;   // already judged this exact entry
+    judged[i] = raw;
+    const right = x === (i === FIN ? TARGET : KEYS[i]);
+    if (right) { solved[i] = true; wrong[i] = false; }
+    else { wrong[i] = true; wrongCounts[i]++; shake(B[i].input); }
+    T.track('mm_answer_check', { puzzle: PUZZLE_NAME, box: i === FIN ? 'final' : i + 1, correct: right, mode, attempt: wrongCounts[i] + (right ? 1 : 0) });
+    render(); save();
+    const pts = i === FIN ? FINAL_PTS : 1;
+    if (right) showMsg(B[i].msg, 'Right! +' + pts + (pts === 1 ? ' point' : ' points'), 'good');
+    else showMsg(B[i].msg, i === FIN ? 'Not quite — check your running total and try again.' : 'Not quite — try again.', 'bad', true);
+    maybeComplete();
+    return right;
+  }
+
+  // Hard mode: judge every filled box at once.
+  function checkAll() {
+    clearAllMsgs();
+    let right = 0;
+    const bad = [], notNum = [];
+    B.forEach((b, i) => {
+      if (solved[i]) return;
+      const x = parseNum(vals[i]);
+      if (x === null) return;
+      if (isNaN(x)) { notNum.push(i); wrong[i] = true; return; }
+      const ok = x === (i === FIN ? TARGET : KEYS[i]);
+      judged[i] = vals[i];
+      if (ok) { solved[i] = true; wrong[i] = false; right++; }
+      else { wrong[i] = true; wrongCounts[i]++; bad.push(i); shake(b.input); }
+      T.track('mm_answer_check', { puzzle: PUZZLE_NAME, box: i === FIN ? 'final' : i + 1, correct: ok, mode, attempt: wrongCounts[i] + (ok ? 1 : 0) });
+    });
+    render(); save();
+    const nRight = solved.filter(Boolean).length;
+    const open = N + 1 - nRight;
+    const marked = bad.length + notNum.length;
+    if (!right && !marked) showMsg($('check-msg'), 'Fill in an answer first, then check.', 'bad');
+    else if (!marked) showMsg($('check-msg'), open ? nRight + ' right so far — ' + open + ' to go' : 'All right!', 'good');
+    else showMsg($('check-msg'), nRight + ' right — ' + marked + ' marked in red' + (notNum.length ? ' (numbers only)' : ''), 'bad', true);
+    if (maybeComplete()) return;
+    const target = marked ? [...bad, ...notNum].sort((a, b) => a - b)[0] : nextOpen(-1);
+    if (target >= 0 && (marked || right)) focusBox(target);
+  }
+
+  // ── Completion ─────────────────────────────────────────────────────────────
+  function maybeComplete() {
+    if (completed || !allSolved()) return false;
+    completed = true;
+    render();
+    if (!restoring) T.track('mm_complete', {
+      puzzle: PUZZLE_NAME, mode, score: score(),
+      seconds: Math.round((Date.now() - t0) / 1000),
+      total_wrong: wrongCounts.reduce((s, n) => s + n, 0),
+    });
+    $('mode-help').textContent = '';
+    const comp = $('completion');
+    comp.classList.remove('hidden');
+    let key = '', t = 0;
+    ENTRIES.forEach((e, i) => {
+      t = apply(e.op, t, KEYS[i]);
+      key += '<span class="n">' + (i + 1) + '.</span><span>' + (e.op === 'start' ? '' : OPSYM[e.op] + ' ') + KEYS[i] + '</span>' +
+        '<span class="eq">' + (e.op === 'start' ? '' : '= ') + fmtNum(t) + '</span>';
+    });
+    comp.innerHTML =
+      '<div class="completion-card">' +
+        '<p class="text-lg font-semibold mb-1">Puzzle complete!</p>' +
+        '<p class="text-sky-100 text-sm mb-4">' + score() + ' out of ' + MAX_SCORE + ' points</p>' +
+        '<p class="text-sky-200 text-xs font-semibold tracking-widest uppercase mb-2">Answer Key</p>' +
+        '<div class="key-list text-sm text-white" role="list" aria-label="Answers and running totals">' + key + '</div>' +
+        '<p class="text-sm text-white mt-3"><strong>' + esc(PUZZLE.finalLabel) + ': ' + TARGET + '</strong></p>' +
+      '</div>';
+    if (!restoring) {
+      comp.focus({ preventScroll: true });
+      setTimeout(() => { if (document.activeElement === document.body) comp.focus({ preventScroll: true }); comp.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 400);
+    }
+    return true;
+  }
+
+  // ── Mode ───────────────────────────────────────────────────────────────────
+  function setMode(m) {
+    mode = m;
+    document.querySelectorAll('.mode-btn').forEach(b => {
+      const on = b.dataset.mode === mode;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.classList.toggle('bg-[#1e3a5f]', on);
+      b.classList.toggle('text-white', on);
+      b.classList.toggle('text-gray-500', !on);
+    });
+    $('mode-help').textContent = allSolved() ? '' : mode === 'easy'
+      ? 'Easy: each answer is checked as soon as you enter it.'
+      : 'Hard: no checking until you tap Check.';
+    B.forEach(b => b.input.setAttribute('enterkeyhint', mode === 'easy' ? 'done' : 'next'));
+    if (mode === 'easy') {
+      // Check answers typed in Hard; right ones lock, wrong ones stay marked so they can be changed.
+      B.forEach((b, i) => {
+        if (solved[i]) return;
+        const x = parseNum(vals[i]);
+        if (x === null) return;
+        if (!isNaN(x) && x === (i === FIN ? TARGET : KEYS[i])) { solved[i] = true; wrong[i] = false; }
+        else wrong[i] = true;
+        judged[i] = vals[i];
+      });
+    }
+    render();
+    save();
+    maybeComplete();
+  }
+
+  // ── Saved progress (this browser only) ─────────────────────────────────────
+  const SAVE_KEY = PUZZLE.saveKey;
+  function save() {
+    if (restoring) return;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, mode, vals: vals.slice(), solved: solved.slice(), wrong: wrong.slice() }));
+    } catch (e) {}
+  }
+  function restore() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) {}
+    if (!d || d.v !== 1 || !Array.isArray(d.vals)) return 'easy';
+    vals.forEach((_, i) => {
+      const s = d.vals[i];
+      if (typeof s !== 'string' || s.length > 40) return;
+      vals[i] = s;
+      const x = parseNum(s);
+      const right = x !== null && !isNaN(x) && x === (i === FIN ? TARGET : KEYS[i]);
+      // A saved "solved" only counts if the answer really is right.
+      if (Array.isArray(d.solved) && d.solved[i] === true && right) solved[i] = true;
+      else if (Array.isArray(d.wrong) && d.wrong[i] === true && !right && x !== null) { wrong[i] = true; judged[i] = s; }
+    });
+    return d.mode === 'hard' ? 'hard' : 'easy';
+  }
+
+  // ── Init ───────────────────────────────────────────────────────────────────
+  build();
+  const savedMode = restore();
+  setMode(savedMode);
+  render();
+  maybeComplete();
+  restoring = false;
+  save();
+  try {
+    if (sessionStorage.getItem(SAVE_KEY + '-reset')) {
+      sessionStorage.removeItem(SAVE_KEY + '-reset');
+      window.scrollTo(0, 0);
+      B[0].input.focus({ preventScroll: true });
+    }
+  } catch (e) {}
+
+  $('mode-toggle').addEventListener('click', e => {
+    const m = e.target.closest('[data-mode]')?.dataset.mode;
+    if (m && m !== mode) { clearAllMsgs(); setMode(m); }
+  });
+  $('btn-check').addEventListener('click', checkAll);
+  // Keep the score bar just under the nav, whatever the nav's height.
+  (function () {
+    const nav = document.querySelector('nav');
+    const set = () => document.documentElement.style.setProperty('--nav-h', nav.getBoundingClientRect().height + 'px');
+    set();
+    if (window.ResizeObserver) new ResizeObserver(set).observe(nav); else window.addEventListener('resize', set);
+  }());
+  let resetTimer = null;
+  $('btn-reset').addEventListener('click', () => {
+    const b = $('btn-reset');
+    if (!resetTimer) {
+      b.textContent = 'Press again to start over';
+      resetTimer = setTimeout(() => { b.textContent = 'Start over'; resetTimer = null; }, 4000);
+      return;
+    }
+    try { localStorage.removeItem(SAVE_KEY); sessionStorage.setItem(SAVE_KEY + '-reset', '1'); } catch (e) {}
+    restoring = true;   // don't re-save on the way out
+    try { history.scrollRestoration = 'manual'; } catch (e) {}
+    location.reload();
+  });
+
+  T.track('mm_loaded', { puzzle: PUZZLE_NAME });
+  </script>
+</body>
+</html>
