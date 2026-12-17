@@ -106,7 +106,8 @@
     .msg.bad { color: #b91c1c; }
     .msg.good { color: #15803d; }
     /* The "now filling" bar and its feedback stay in view (below the nav) anywhere in the bank. */
-    #bank-sticky { position: sticky; top: var(--nav-h, 56px); z-index: 20; background: #fff; margin: -.5rem -.75rem 0; padding: .5rem .75rem 0; }
+    #bank-sticky { position: sticky; top: var(--nav-h, 56px); z-index: 20; background: #fff; margin: -.5rem -.75rem 0; padding: .5rem .75rem .375rem; }
+    @media (min-width: 768px) and (min-height: 700px) { #bank-sticky { position: static; } }
     #pair-msg { min-height: 1.5rem; margin-top: 0; display: flex; align-items: center; justify-content: center; line-height: 1.2rem; text-align: center; }
 
     /* Hint links: full-size tap targets */
@@ -443,6 +444,7 @@
   const wrongCounts = new Array(N).fill(0);
   let selBox      = -1;                       // blank number
   let selWord     = -1;
+  let tappedBox   = -1;                       // box the player tapped (tapping it again deselects)
   let undoStack   = [];
   let completed   = false;
   let restoring   = true;
@@ -651,7 +653,7 @@
     const bank = $('bank');
     Object.keys(PUZZLE.bank).forEach(kind => {
       const sub = document.createElement('p');
-      sub.className = 'text-[0.65rem] font-semibold tracking-widest text-[#1e3a5f] uppercase text-center mt-2 mb-1.5';
+      sub.className = 'text-xs font-semibold tracking-widest text-[#1e3a5f] uppercase text-center mt-2 mb-1.5';
       sub.textContent = PUZZLE.kinds[kind].bank;
       sub.id = 'bank-' + kind;
       const grp = document.createElement('div');
@@ -793,7 +795,8 @@
     rover = b;
     if (solved[b]) { selBox = b; selWord = -1; render(); showMsg('That one is right', 'tree-msg', 'good'); return; }
     if (selWord >= 0) { const w = selWord; selWord = -1; doPlace(b, w, kb, 'box'); return; }
-    selBox = b;
+    if (selBox === b && tappedBox === b) { selBox = tappedBox = -1; render(); return; }   // tap again to deselect
+    selBox = tappedBox = b;
     render();
     if (kb) focusBank(NODES[BLANKS[b]].kind);
     else bringBankIntoView();
@@ -818,6 +821,7 @@
 
   // Put word w in blank b. from = 'box' (box tapped last) or 'word' (word tapped last).
   function doPlace(b, w, kb, from) {
+    tappedBox = -1;
     const where = from === 'box' ? 'tree-msg' : 'pair-msg';
     const need = NODES[BLANKS[b]].kind;
     if (WORDS[w].kind !== need) {
@@ -832,7 +836,7 @@
         const other = boxOf(w); if (other >= 0) { place[other] = -1; wrong[other] = false; }
         place[b] = w; solved[b] = true; wrong[b] = false;
         T.track('ps_place_check', { puzzle: PUZZLE_NAME, box: b + 1, correct: true, mode, wrong_attempts: wrongCounts[b] });
-        selBox = nextOpen(b, 1); selWord = -1;
+        selBox = from === 'box' ? -1 : nextOpen(b, 1); selWord = -1;
         render(); save();
         showMsg('Nice! ' + WORDS[w].text, where, 'good');
         if (maybeComplete()) return;
@@ -841,7 +845,7 @@
         wrongCounts[b]++;
         T.track('ps_place_check', { puzzle: PUZZLE_NAME, box: b + 1, correct: false, mode, attempt: wrongCounts[b] });
         shake(wordBtns[w]); shake(boxBtns[b]);
-        selBox = b; selWord = -1;
+        selBox = tappedBox = b; selWord = -1;
         render();
         showMsg('Not quite — ' + WORDS[w].text + ' doesn’t go there. Try another.', where, 'bad');
         if (kb) (from === 'box' ? boxBtns[b] : wordBtns[w]).focus();
@@ -853,12 +857,13 @@
     const other = boxOf(w);
     if (other >= 0) { place[other] = -1; wrong[other] = false; }
     place[b] = w; wrong[b] = false; selWord = -1;
-    selBox = nextOpen(b, 1);
-    if (selBox >= 0 && place[selBox] >= 0) selBox = -1;   // every box has an answer now
+    const allFilled = place.every((x, j) => solved[j] || x >= 0);
+    selBox = from === 'box' ? -1 : nextOpen(b, 1);
+    if (allFilled) selBox = -1;   // every box has an answer now
     render(); save();
     showMsg(WORDS[w].text + ' placed' + (other >= 0 && other !== b ? ' (moved)' : ''), where);
-    if (kb) { if (selBox >= 0) focusBox(selBox); else $('btn-check').focus(); }
-    else if (selBox < 0) $('hard-controls').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (kb) { if (selBox >= 0) focusBox(selBox); else if (allFilled) $('btn-check').focus(); }
+    else if (allFilled) $('hard-controls').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   function removeSel() {
@@ -1019,8 +1024,8 @@
   // ── Init ───────────────────────────────────────────────────────────────────
   build();
   const savedMode = restore();
-  selBox = nextOpen(-1, 1);
-  if (selBox >= 0) rover = selBox;
+  selBox = -1;                       // nothing preselected: tap a box or an answer first
+  { const j = nextOpen(-1, 1); if (j >= 0) rover = j; }
   setMode(savedMode);
   render();
   maybeComplete();
