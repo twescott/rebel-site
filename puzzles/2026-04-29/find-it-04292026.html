@@ -356,7 +356,6 @@
 
     buildGrid();
     buildKeyboard();
-      T.track('findit_loaded', { word_len: WORD_LEN });
   
 
   // ── Telemetry ──────────────────────────────────────────────────────────────
@@ -388,6 +387,8 @@
       },
     };
   }());
+
+      T.track('findit_loaded', { word_len: WORD_LEN });
 
   </script>
 </body>
