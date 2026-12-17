@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <base href="https://rebel-the-dog.com/">
+  <title>Word Building &bull; Rebel's Blog</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: { navy: '#1e3a5f', 'navy-dark': '#16304f' },
+          fontFamily: {
+            serif: ['Playfair Display', 'Georgia', 'serif'],
+            sans:  ['Inter', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @keyframes shake   { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-5px)} 40%,80%{transform:translateX(5px)} }
+    @keyframes popIn   { 0%{transform:scale(0.6);opacity:0} 70%{transform:scale(1.1)} 100%{transform:scale(1);opacity:1} }
+    @keyframes fadeUp  { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+    @keyframes pulse   { 0%,100%{opacity:1} 50%{opacity:.5} }
+
+    body { font-family: 'Inter', sans-serif; }
+
+    /* ── Building grid ─────────────────────────────────────────────────── */
+    #wb-grid {
+      --c: min(34px, calc((100vw - 3.5rem) / 11));
+      display: grid;
+      grid-template-columns: repeat(11, var(--c));
+      grid-auto-rows: var(--c);
+      justify-content: center;
+      row-gap: 3px;
+    }
+    .slot {
+      display: flex;
+      border: 2px solid #334155;
+      border-radius: 4px;
+      background: #fff;
+      cursor: pointer;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+      transition: border-color .12s, box-shadow .12s;
+    }
+    .slot.vertical { flex-direction: column; background: #d1d5db; border-color: #475569; }
+    .slot .cell {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Courier New', ui-monospace, monospace;
+      font-weight: 700;
+      font-size: calc(var(--c) * 0.52);
+      color: #1e293b;
+      border-right: 1px dotted #94a3b8;
+      transition: background .2s, color .2s;
+    }
+    .slot .cell:last-child { border-right: none; }
+    .slot.vertical .cell { border-right: none; border-bottom: 1px dotted #6b7280; }
+    .slot.vertical .cell:last-child { border-bottom: none; }
+    .slot.fits     { border-color: #3b82f6; box-shadow: 0 0 0 2px #bfdbfe; }
+    .slot.selected { border-color: #1e3a5f; box-shadow: 0 0 0 3px #93c5fd; }
+    .slot.locked   { border-color: #15803d; cursor: default; }
+    .slot.just-placed .cell { animation: popIn .3s cubic-bezier(.17,.67,.35,1.3) both; }
+    .slot.shake { animation: shake .35s ease; }
+    .cell.ok    { background: #dcfce7; color: #15803d; }
+    .cell.bad   { background: #fee2e2; color: #b91c1c; }
+    .slot.vertical .cell.ok  { background: #bbf7d0; }
+    .slot.vertical .cell.bad { background: #fecaca; }
+    .cell.theme { background: #fcd34d !important; color: #1e3a5f !important; animation: popIn .4s cubic-bezier(.17,.67,.35,1.3) both; }
+
+    /* ── Room tiles (bank) ─────────────────────────────────────────────── */
+    .room {
+      display: inline-flex;
+      border: 2px solid #334155;
+      border-radius: 6px;
+      background: #fff;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+      transition: background .12s, border-color .12s, opacity .12s, transform .08s;
+      padding: 0;
+    }
+    .room:active:not(:disabled) { transform: scale(0.96); }
+    .room .cell {
+      width: 30px; height: 34px;
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'Courier New', ui-monospace, monospace;
+      font-weight: 700; font-size: 1.05rem; color: #1e293b;
+      border-right: 1px dotted #94a3b8;
+    }
+    .room .cell:last-child { border-right: none; }
+    .room.vertical { flex-direction: column; background: #d1d5db; border-color: #475569; }
+    .room.vertical .cell { border-right: none; border-bottom: 1px dotted #6b7280; }
+    .room.vertical .cell:last-child { border-bottom: none; }
+    .room:hover:not(:disabled) { border-color: #1e3a5f; }
+    .room.selected { border-color: #1e3a5f; background: #dbeafe; box-shadow: 0 0 0 3px #93c5fd; }
+    .room.vertical.selected { background: #bfdbfe; }
+    .room.used { opacity: 0.25; cursor: default; }
+    .room.wrong-flash { border-color: #dc2626 !important; background: #fee2e2 !important; animation: shake .35s ease; }
+
+    /* ── Toast ─────────────────────────────────────────────────────────── */
+    #toast {
+      position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
+      background: #1f2937; color: #fff;
+      padding: 9px 18px; border-radius: 8px;
+      font-size: .85rem; font-weight: 500;
+      opacity: 0; transition: opacity .2s; z-index: 300;
+      pointer-events: none; white-space: nowrap;
+    }
+    #toast.show { opacity: 1; }
+
+    /* ── Completion ────────────────────────────────────────────────────── */
+    .completion-card {
+      background: linear-gradient(135deg, #1e3a5f 0%, #2d5a9e 100%);
+      border-radius: 16px;
+      padding: 1.75rem 1.5rem;
+      color: #fff;
+      text-align: center;
+      animation: fadeUp .5s ease both;
+    }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+  <!-- Navigation -->
+  <nav class="bg-[#1e3a5f] sticky top-0 z-50 shadow-lg">
+    <div class="max-w-5xl mx-auto px-5 h-14 flex items-center justify-between gap-4">
+      <a href="" class="font-serif text-lg font-bold text-white hover:text-amber-200 transition-colors shrink-0">Rebel's Blog</a>
+      <div class="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm font-medium">
+        <a href=""           class="px-2 sm:px-3 py-1.5 rounded-md transition-colors text-sky-200 hover:text-white hover:bg-[#162d4a]">Home</a>
+        <a href="posts/"     class="px-2 sm:px-3 py-1.5 rounded-md transition-colors text-sky-200 hover:text-white hover:bg-[#162d4a]">Posts</a>
+        <a href="puzzles.html" class="px-2 sm:px-3 py-1.5 rounded-md transition-colors text-white bg-[#0f2035]">Puzzles</a>
+        <a href="about.html" class="hidden sm:block px-2 sm:px-3 py-1.5 rounded-md transition-colors text-sky-200 hover:text-white hover:bg-[#162d4a]">About</a>
+        <a href="feed.xml"   class="px-2 py-1.5 text-sky-300 hover:text-orange-400 transition-colors" title="RSS Feed">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="19" r="3"/><path d="M4 4a16 16 0 0 1 16 16h-3A13 13 0 0 0 4 7V4z"/><path d="M4 11a9 9 0 0 1 9 9H10a6 6 0 0 0-6-6v-3z"/></svg>
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Header -->
+  <header class="bg-[#1e3a5f] text-white py-4 md:py-8 px-4 text-center">
+    <p class="text-sky-300 text-xs font-semibold tracking-widest uppercase mb-1">April 22, 2026</p>
+    <h1 class="font-serif text-2xl md:text-4xl font-bold mb-1">Word Building</h1>
+    <p class="text-blue-100 text-sm">By Rebel's Dad</p>
+  </header>
+
+  <main class="max-w-xl mx-auto px-4 py-5 space-y-4">
+
+    <!-- Instructions -->
+    <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-800 leading-relaxed">
+      Fill each row using chunks called <strong>rooms</strong> from the Room Bank to spell a word. The <strong>shaded center column</strong> also holds a word &mdash; split into rooms. When complete, read the shaded column top to bottom to reveal the hidden theme!
+      <p class="mt-2 text-amber-700/80 text-xs">Tap a room, then tap a space of the same size to place it (or tap the space first). Tap a placed room to send it back to the bank.</p>
+      <div class="mt-2 text-xs text-amber-700/80">
+        Hints from this week's puzzles:
+        <a href="https://rebel-the-dog.com/puzzles/crossword-04222026.html" class="text-[#1e3a5f] underline hover:text-[#9b2226]">Crossword</a>
+         &bull;
+        <a href="https://rebel-the-dog.com/puzzles/find-it-04222026.html" class="text-[#1e3a5f] underline hover:text-[#9b2226]">Find It!</a>
+      </div>
+    </div>
+
+    <!-- Mode toggle -->
+    <div>
+      <div class="flex rounded-xl border border-gray-200 bg-white overflow-hidden shadow-sm" id="mode-toggle">
+        <button data-mode="easy" class="mode-btn flex-1 py-2 text-sm font-semibold transition-colors">Easy</button>
+        <button data-mode="hard" class="mode-btn flex-1 py-2 text-sm font-semibold transition-colors border-l border-gray-200">Hard</button>
+      </div>
+      <p id="mode-help" class="text-xs text-gray-400 text-center mt-1.5"></p>
+    </div>
+
+    <!-- Building -->
+    <div class="bg-white border border-gray-200 rounded-xl px-2 py-4">
+      <div class="flex items-center justify-between mb-3 px-2">
+        <p class="text-xs font-semibold tracking-widest text-gray-400 uppercase">Building</p>
+        <p id="progress-label" class="text-xs font-semibold text-gray-400">0 / 5 built</p>
+      </div>
+      <div id="wb-grid" aria-label="Word Building grid"></div>
+      <p id="theme-reveal" class="hidden mt-4 text-center text-sm text-gray-500">Hidden theme: <strong id="theme-word" class="font-serif text-lg text-[#1e3a5f] tracking-wide"></strong></p>
+    </div>
+
+    <!-- Controls -->
+    <div class="flex gap-2" id="controls">
+      <button id="btn-undo"  class="flex-1 py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-700 hover:border-[#1e3a5f] disabled:opacity-40 disabled:cursor-not-allowed">Undo</button>
+      <button id="btn-clear" class="flex-1 py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-700 hover:border-[#1e3a5f] disabled:opacity-40 disabled:cursor-not-allowed">Clear</button>
+      <button id="btn-check" class="hidden flex-1 py-2.5 rounded-xl bg-[#1e3a5f] text-white text-sm font-semibold hover:bg-[#162d4a] disabled:opacity-50 disabled:cursor-not-allowed">Check</button>
+    </div>
+
+    <!-- Room Bank -->
+    <div class="bg-white border border-gray-200 rounded-xl px-4 py-4">
+      <p class="text-xs font-semibold tracking-widest text-gray-400 uppercase text-center mb-3">Room Bank</p>
+      <p class="text-[0.65rem] font-semibold tracking-widest text-gray-400 uppercase text-center mb-1.5">Center Column</p>
+      <div id="bank-center" class="flex justify-center items-start gap-2 bg-gray-100 border border-gray-200 rounded-lg py-3 mb-3"></div>
+      <div id="bank-rooms" class="flex flex-wrap justify-center gap-2"></div>
+    </div>
+
+    <!-- Completion (hidden until solved) -->
+    <div id="completion" class="hidden"></div>
+
+  </main>
+
+
+  <!-- ── Feedback ────────────────────────────────────────────────────────── -->
+  <style>
+  .fb-chip{cursor:pointer;display:inline-flex;align-items:center;padding:.375rem .875rem;border:1.5px solid #d6d3d1;border-radius:9999px;font-size:.875rem;color:#57534e;transition:all .15s;user-select:none}
+  .fb-chip:has(input:checked){border-color:#1e3a5f;background:#1e3a5f;color:#fff}
+  .fb-chip:hover:not(:has(input:checked)){border-color:#1e3a5f;color:#1e3a5f}
+  </style>
+  <section id="puzzle-feedback" class="max-w-2xl mx-auto px-5 py-8 mt-2 border-t border-stone-200">
+    <h2 class="font-serif text-lg font-bold text-stone-800 mb-4">How&rsquo;d we do?</h2>
+    <form id="fb-form" action="https://formspree.io/f/__FORMSPREE_ID__" method="POST">
+      <input type="hidden" name="puzzle" value="Word Building 04222026">
+      <input type="hidden" name="_subject" value="Puzzle Feedback: Word Building 04222026">
+      <div class="mb-4">
+        <p class="text-sm font-medium text-stone-700 mb-2">Like this puzzle?</p>
+        <div class="flex gap-2 flex-wrap">
+          <label class="fb-chip"><input type="radio" name="liked" value="Yes" class="sr-only"><span>&#x1F44D; Yes</span></label>
+          <label class="fb-chip"><input type="radio" name="liked" value="Meh" class="sr-only"><span>&#x1F937; Meh</span></label>
+          <label class="fb-chip"><input type="radio" name="liked" value="No"  class="sr-only"><span>&#x1F44E; No</span></label>
+        </div>
+      </div>
+      <div class="mb-4">
+        <p class="text-sm font-medium text-stone-700 mb-2">How was the difficulty?</p>
+        <div class="flex gap-2 flex-wrap">
+          <label class="fb-chip"><input type="radio" name="difficulty" value="Too Easy"   class="sr-only"><span>Too Easy</span></label>
+          <label class="fb-chip"><input type="radio" name="difficulty" value="Just Right" class="sr-only"><span>Just Right</span></label>
+          <label class="fb-chip"><input type="radio" name="difficulty" value="Too Hard"   class="sr-only"><span>Too Hard</span></label>
+        </div>
+      </div>
+      <div id="fb-comment-wrap" style="max-height:0;overflow:hidden;transition:max-height .35s ease">
+        <div class="pb-4">
+          <textarea name="comment" placeholder="Anything else to add? (optional)" rows="3"
+            class="w-full border border-stone-300 rounded-lg px-3 py-2 text-sm text-stone-800 resize-none focus:outline-none focus:ring-2 focus:ring-[#1e3a5f]"></textarea>
+          <button type="submit"
+            class="mt-2 px-5 py-2 bg-[#1e3a5f] text-white rounded-lg text-sm font-medium hover:bg-[#162d4a] transition-colors">
+            Send feedback
+          </button>
+        </div>
+      </div>
+      <p id="fb-thanks" class="hidden text-sm text-green-700 font-medium mt-2">Thanks for the feedback! &#x1F43E;</p>
+    </form>
+    <p class="text-xs text-stone-400 mt-4">Like the puzzle? Buy Rebel&rsquo;s Dad or Rebel a drink or Pup Cup. Find a mistake? Rebel&rsquo;s Dad will buy you a drink (but Rebel would still prefer a Pup Cup).</p>
+  </section>
+  <script>
+  (function(){
+    var wrap = document.getElementById('fb-comment-wrap');
+    var opened = false;
+    function openForm(){
+      if(opened) return;
+      opened = true;
+      wrap.style.maxHeight = '300px';
+    }
+    document.querySelectorAll('#fb-form input[type="radio"]').forEach(function(r){
+      r.addEventListener('change', openForm);
+    });
+    var form = document.getElementById('fb-form');
+    form.addEventListener('submit', function(e){
+      e.preventDefault();
+      fetch(form.action, {method:'POST', body: new FormData(form), headers:{Accept:'application/json'}})
+        .then(function(){
+          document.getElementById('fb-thanks').classList.remove('hidden');
+          form.querySelector('button[type="submit"]').disabled = true;
+        })
+        .catch(function(){});
+    });
+  }());
+  </script>
+
+  <footer class="bg-[#1e3a5f] mt-12">
+    <div class="max-w-5xl mx-auto px-5 py-6 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <span class="font-serif text-sky-200 text-sm">&copy; 2026 Rebel's Blog</span>
+      <div class="flex items-center gap-4 text-sm">
+        <a href="feed.xml"   class="text-sky-300 hover:text-stone-300 transition-colors">RSS Feed</a>
+        <a href="about.html" class="text-sky-300 hover:text-stone-300 transition-colors">About</a>
+      </div>
+    </div>
+    <div class="border-t border-[#2d4f7a] text-center py-3">
+      <p class="text-sky-300 text-xs">This puzzle is licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" class="underline hover:text-white transition-colors">CC BY-SA 4.0</a>.</p>
+    </div>
+  </footer>
+
+  <div id="toast"></div>
+
+  <script>
+  // ── Telemetry ─────────────────────────────────────────────────────────────
+  const T = (function () {
+    const KEY  = '__POSTHOG_KEY__';
+    const HOST = 'https://us.i.posthog.com';
+    function uid() {
+      try {
+        let v = localStorage.getItem('_ruid');
+        if (!v) {
+          v = (typeof crypto !== 'undefined' && crypto.randomUUID)
+            ? crypto.randomUUID()
+            : Date.now().toString(36) + Math.random().toString(36).slice(2);
+          localStorage.setItem('_ruid', v);
+        }
+        return v;
+      } catch (e) { return 'anon'; }
+    }
+    return {
+      track: function (event, props) {
+        if (!KEY || KEY === '__POSTHOG_KEY__') return;
+        try {
+          const payload = JSON.stringify({
+            api_key: KEY, event, distinct_id: uid(),
+            properties: Object.assign({}, props, { $current_url: location.href }),
+          });
+          if (navigator.sendBeacon) navigator.sendBeacon(HOST + '/capture/', payload);
+        } catch (e) {}
+      },
+    };
+  }());
+
+  // ── Puzzle data (from the printable, Word Building 4/22/2026) ──────────────
+  // Answers are base64-encoded to avoid spoilers in source.
+  const PUZZLE_NAME = 'Word Building 04222026';
+  const ANSWERS = ['Rk9MSUFHRQ==', 'S0VSTUlU', 'RU5WWQ==', 'TU9ORVk=', 'U1VTVEFJTkFCTEU='].map(s => atob(s));
+  const THEME   = atob('R1JFRU4=');
+
+  // Room Bank, in the printable's order.
+  const ROOMS = [
+    { id: 'c0',  text: 'GRE', center: true },
+    { id: 'c1',  text: 'EN',  center: true },
+    { id: 'r0',  text: 'E'   }, { id: 'r1',  text: 'Y'   }, { id: 'r2',  text: 'AB'  },
+    { id: 'r3',  text: 'FO'  }, { id: 'r4',  text: 'KE'  }, { id: 'r5',  text: 'LE'  },
+    { id: 'r6',  text: 'LIA' }, { id: 'r7',  text: 'MIT' }, { id: 'r8',  text: 'MON' },
+    { id: 'r9',  text: 'NVY' }, { id: 'r10', text: 'SUS' }, { id: 'r11', text: 'TAI' },
+  ];
+  // Grid layout, as printed: room-space sizes left and right of the shaded column.
+  const ROW_LAYOUT = [
+    { left: [2, 3], right: [1]    },
+    { left: [2],    right: [3]    },
+    { left: [],     right: [3]    },
+    { left: [3],    right: [1]    },
+    { left: [3, 3], right: [2, 2] },
+  ];
+  const CENTER_SLOTS = [ { start: 0, len: 3 }, { start: 3, len: 2 } ];
+  const CENTER_COL = 6;   // 0-based grid column of the shaded column (11 columns total)
+
+  // ── Derived slots ──────────────────────────────────────────────────────────
+  const roomById = Object.fromEntries(ROOMS.map(r => [r.id, r]));
+  const SLOTS = [];          // { id, vertical, len, rows:[...], col, row }
+  const rowParts = ROW_LAYOUT.map(() => ({ left: [], right: [], center: null }));
+  ROW_LAYOUT.forEach((lay, r) => {
+    let col = CENTER_COL - lay.left.reduce((s, n) => s + n, 0);
+    lay.left.forEach(n => {
+      const s = { id: 'h' + SLOTS.length, vertical: false, len: n, rows: [r], row: r, col };
+      SLOTS.push(s); rowParts[r].left.push(s); col += n;
+    });
+    col = CENTER_COL + 1;
+    lay.right.forEach(n => {
+      const s = { id: 'h' + SLOTS.length, vertical: false, len: n, rows: [r], row: r, col };
+      SLOTS.push(s); rowParts[r].right.push(s); col += n;
+    });
+  });
+  CENTER_SLOTS.forEach((c, i) => {
+    const rows = Array.from({ length: c.len }, (_, k) => c.start + k);
+    const s = { id: 'v' + i, vertical: true, len: c.len, rows, row: c.start, col: CENTER_COL };
+    SLOTS.push(s);
+    rows.forEach(r => { rowParts[r].center = s; });
+  });
+  const slotById = Object.fromEntries(SLOTS.map(s => [s.id, s]));
+  const NROWS = ROW_LAYOUT.length;
+
+  // ── State ──────────────────────────────────────────────────────────────────
+  let mode        = 'easy';
+  let placement   = {};                          // slotId -> roomId
+  let selRoom     = null;
+  let selSlot     = null;
+  let undoStack   = [];
+  let confirmed   = new Array(NROWS).fill(false);
+  let wrong       = new Array(NROWS).fill(false);
+  let rowCache    = new Array(NROWS).fill(null);
+  let solved      = false;
+  let justPlaced  = null;
+  let shakeRows   = [];
+  const wrongCounts = new Array(NROWS).fill(0);
+  const t0 = Date.now();
+  let toastTimer;
+
+  // ── Helpers ────────────────────────────────────────────────────────────────
+  function showToast(msg, ms = 1800) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+  }
+  const isPlaced = rid => Object.values(placement).includes(rid);
+  const slotText = s => placement[s.id] ? roomById[placement[s.id]].text : null;
+
+  function rowString(r) {
+    const p = rowParts[r];
+    let out = '';
+    for (const s of p.left)  { const t = slotText(s); if (!t) return null; out += t; }
+    const ct = slotText(p.center); if (!ct) return null; out += ct[r - p.center.row];
+    for (const s of p.right) { const t = slotText(s); if (!t) return null; out += t; }
+    return out;
+  }
+  function isLocked(s) { return solved || s.rows.every(r => confirmed[r]); }
+
+  // Call after any placement change: drop stale right/wrong marks, auto-check in Easy.
+  function afterChange() {
+    for (let r = 0; r < NROWS; r++) {
+      const str = rowString(r);
+      if (str !== rowCache[r]) { confirmed[r] = false; wrong[r] = false; rowCache[r] = str; }
+    }
+    if (mode === 'easy') checkRows(false);
+    render();
+  }
+
+  // Check every full row that isn't already marked. Returns {right, bad}.
+  function checkRows(explicit) {
+    let right = 0, bad = 0;
+    const newlyRight = [], newlyBad = [];
+    for (let r = 0; r < NROWS; r++) {
+      if (confirmed[r] || wrong[r]) continue;
+      const str = rowCache[r];
+      if (!str) continue;
+      if (str === ANSWERS[r]) { confirmed[r] = true; right++; newlyRight.push(r); }
+      else { wrong[r] = true; bad++; newlyBad.push(r); wrongCounts[r]++; }
+    }
+    newlyRight.forEach(r => T.track('wb_row_check', { puzzle: PUZZLE_NAME, row: r + 1, correct: true,  mode, wrong_attempts: wrongCounts[r] }));
+    newlyBad.forEach(r   => T.track('wb_row_check', { puzzle: PUZZLE_NAME, row: r + 1, correct: false, mode, attempt: wrongCounts[r] }));
+    if (newlyRight.length) undoStack = [];      // solved rows can't be undone
+    shakeRows = newlyBad;
+
+    const allDone = confirmed.every(Boolean);
+    if (allDone) { solved = true; selRoom = selSlot = null; showToast('Solved! Read the shaded column'); setTimeout(showCompletion, 600); }
+    else if (explicit) {
+      if (!right && !bad) showToast('Fill in a whole row, then check');
+      else if (!bad)      showToast(right === 1 ? 'That row is right!' : 'All ' + right + ' rows are right!');
+      else if (!right)    showToast(bad === 1 ? 'That row isn’t right — try again' : bad + ' rows aren’t right — try again');
+      else                showToast(right + ' right, ' + bad + ' not right yet');
+    } else {
+      if (newlyBad.length)        showToast('Row ' + (newlyBad[0] + 1) + ' isn’t right — try again');
+      else if (newlyRight.length) showToast('Nice! Row ' + (newlyRight[0] + 1) + ' is right');
+    }
+    return { right, bad };
+  }
+
+  function snapshot() { undoStack.push(Object.assign({}, placement)); if (undoStack.length > 100) undoStack.shift(); }
+
+  // ── Actions ────────────────────────────────────────────────────────────────
+  function tryPlace(rid, sid) {
+    const room = roomById[rid], slot = slotById[sid];
+    if (!!room.center !== slot.vertical) {
+      showToast(room.center ? 'Shaded rooms go in the shaded center column' : 'Only shaded rooms go in the shaded column');
+      flashSlot(sid); return false;
+    }
+    if (room.text.length !== slot.len) {
+      showToast('That room has ' + room.text.length + ' letter' + (room.text.length > 1 ? 's' : '') +
+                '; this space holds ' + slot.len);
+      flashSlot(sid); return false;
+    }
+    snapshot();
+    placement[sid] = rid;      // any room already here goes back to the bank
+    selRoom = selSlot = null;
+    justPlaced = sid;
+    afterChange();
+    return true;
+  }
+
+  function onSlot(sid) {
+    if (solved) return;
+    const slot = slotById[sid];
+    if (isLocked(slot)) { showToast('Already built — nice!'); return; }
+    if (selRoom) { tryPlace(selRoom, sid); return; }
+    if (placement[sid]) {
+      snapshot();
+      delete placement[sid];
+      selSlot = null;
+      afterChange();
+      return;
+    }
+    selSlot = (selSlot === sid) ? null : sid;
+    render();
+  }
+
+  function onRoom(rid) {
+    if (solved || isPlaced(rid)) return;
+    if (selSlot) { tryPlace(rid, selSlot); return; }
+    selRoom = (selRoom === rid) ? null : rid;
+    render();
+  }
+
+  function onUndo() {
+    if (solved || !undoStack.length) return;
+    placement = undoStack.pop();
+    selRoom = selSlot = null;
+    afterChange();
+  }
+
+  function onClear() {
+    if (solved) return;
+    const removable = Object.keys(placement).filter(sid => !isLocked(slotById[sid]));
+    if (!removable.length) return;
+    snapshot();
+    removable.forEach(sid => delete placement[sid]);
+    selRoom = selSlot = null;
+    afterChange();
+  }
+
+  function onCheck() {
+    if (solved) return;
+    checkRows(true);
+    render();
+  }
+
+  function setMode(m) {
+    if (m === mode || solved) return;
+    mode = m;
+    if (mode === 'hard') wrong.fill(false);
+    else checkRows(false);
+    render();
+  }
+
+  function flashSlot(sid) {
+    const el = document.querySelector('[data-slot="' + sid + '"]');
+    if (!el) return;
+    el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+  }
+
+  // ── Rendering ──────────────────────────────────────────────────────────────
+  function render() {
+    // Grid
+    const grid = document.getElementById('wb-grid');
+    grid.innerHTML = '';
+    const selLen = selRoom ? roomById[selRoom].text.length : null;
+    const selCenter = selRoom ? !!roomById[selRoom].center : null;
+    SLOTS.forEach(s => {
+      const el = document.createElement('div');
+      el.className = 'slot' + (s.vertical ? ' vertical' : '');
+      el.dataset.slot = s.id;
+      el.setAttribute('role', 'button');
+      el.style.gridColumn = (s.col + 1) + ' / span ' + (s.vertical ? 1 : s.len);
+      el.style.gridRow    = (s.row + 1) + ' / span ' + (s.vertical ? s.len : 1);
+      const locked = isLocked(s);
+      if (locked) el.classList.add('locked');
+      if (placement[s.id]) el.classList.add('filled');
+      if (selSlot === s.id) el.classList.add('selected');
+      if (selRoom && !locked && selLen === s.len && selCenter === s.vertical) el.classList.add('fits');
+      if (justPlaced === s.id) el.classList.add('just-placed');
+      if (s.rows.some(r => shakeRows.includes(r)) && placement[s.id]) el.classList.add('shake');
+      const txt = slotText(s);
+      for (let k = 0; k < s.len; k++) {
+        const r = s.vertical ? s.rows[k] : s.row;
+        const c = document.createElement('span');
+        c.className = 'cell';
+        c.textContent = txt ? txt[k] : '';
+        if (confirmed[r]) c.classList.add('ok');
+        else if (wrong[r] && txt) c.classList.add('bad');
+        if (solved && s.vertical) { c.classList.add('theme'); c.style.animationDelay = (r * 0.12) + 's'; }
+        el.appendChild(c);
+      }
+      const label = txt ? 'Room ' + txt + (locked ? ' (built)' : ', tap to remove') : 'Empty space for ' + s.len + ' letter' + (s.len > 1 ? 's' : '');
+      el.setAttribute('aria-label', label);
+      el.addEventListener('click', () => onSlot(s.id));
+      grid.appendChild(el);
+    });
+    justPlaced = null;
+    shakeRows = [];
+
+    // Bank
+    const bc = document.getElementById('bank-center'), br = document.getElementById('bank-rooms');
+    bc.innerHTML = ''; br.innerHTML = '';
+    ROOMS.forEach(room => {
+      const b = document.createElement('button');
+      const used = isPlaced(room.id);
+      b.className = 'room' + (room.center ? ' vertical' : '') + (used ? ' used' : '') + (selRoom === room.id ? ' selected' : '');
+      b.disabled = used || solved;
+      b.setAttribute('aria-label', 'Room ' + room.text + (used ? ' (placed)' : ''));
+      for (const ch of room.text) {
+        const c = document.createElement('span'); c.className = 'cell'; c.textContent = ch; b.appendChild(c);
+      }
+      b.addEventListener('click', () => onRoom(room.id));
+      (room.center ? bc : br).appendChild(b);
+    });
+
+    // Progress / controls / mode
+    const built = confirmed.filter(Boolean).length;
+    document.getElementById('progress-label').textContent = built + ' / ' + NROWS + ' built';
+    document.getElementById('btn-undo').disabled  = solved || !undoStack.length;
+    document.getElementById('btn-clear').disabled = solved || !Object.keys(placement).some(sid => !isLocked(slotById[sid]));
+    const chk = document.getElementById('btn-check');
+    chk.classList.toggle('hidden', mode !== 'hard');
+    chk.disabled = solved;
+    document.querySelectorAll('.mode-btn').forEach(b => {
+      const on = b.dataset.mode === mode;
+      b.classList.toggle('bg-[#1e3a5f]', on);
+      b.classList.toggle('text-white', on);
+      b.classList.toggle('text-gray-500', !on);
+    });
+    document.getElementById('mode-help').textContent = mode === 'easy'
+      ? 'Easy: each row is checked as soon as it’s full.'
+      : 'Hard: no hints until you tap Check.';
+  }
+
+  // ── Completion ─────────────────────────────────────────────────────────────
+  function showCompletion() {
+    T.track('wb_complete', {
+      puzzle: PUZZLE_NAME,
+      mode,
+      seconds: Math.round((Date.now() - t0) / 1000),
+      total_wrong: wrongCounts.reduce((s, n) => s + n, 0),
+    });
+    document.getElementById('theme-word').textContent = THEME;
+    document.getElementById('theme-reveal').classList.remove('hidden');
+    document.getElementById('controls').classList.add('hidden');
+    const comp = document.getElementById('completion');
+    comp.classList.remove('hidden');
+    comp.innerHTML =
+      '<div class="completion-card">' +
+        '<p class="text-sky-200 text-xs font-semibold tracking-widest uppercase mb-1">Hidden theme<\/p>' +
+        '<p class="font-serif text-3xl md:text-4xl font-bold tracking-wide mb-3">' + THEME + '<\/p>' +
+        '<p class="text-sky-100 text-sm mb-4">' + ANSWERS.join(' • ') + '<\/p>' +
+        '<p class="text-lg font-semibold mb-1">🎉 Puzzle complete!<\/p>' +
+        '<p class="text-sky-100 text-sm">Like this puzzle? Come play at Trivia Night!<\/p>' +
+      '<\/div>';
+    comp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  // ── Init ───────────────────────────────────────────────────────────────────
+  document.getElementById('mode-toggle').addEventListener('click', e => {
+    const m = e.target.closest('[data-mode]')?.dataset.mode;
+    if (m) setMode(m);
+  });
+  document.getElementById('btn-undo').addEventListener('click', onUndo);
+  document.getElementById('btn-clear').addEventListener('click', onClear);
+  document.getElementById('btn-check').addEventListener('click', onCheck);
+  render();
+
+  T.track('wb_loaded', { puzzle: PUZZLE_NAME });
+  </script>
+</body>
+</html>
