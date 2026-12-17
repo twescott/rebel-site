@@ -113,6 +113,7 @@
     /* ── Messages: shown in place, next to the part of the puzzle they're about ── */
     .msg { font-size: .85rem; font-weight: 500; color: #374151; }
     .msg.on { min-height: 1.3rem; margin-top: .5rem; }
+    #pair-msg { min-height: 2.6rem; margin-top: 0; display: flex; align-items: center; justify-content: center; line-height: 1.3rem; }
     .msg.bad { color: #b91c1c; }
     .msg.good { color: #15803d; }
 
@@ -191,8 +192,8 @@
         <p id="now-matching" class="flex-1 text-sm text-gray-700 text-center leading-snug" aria-live="off"></p>
         <button id="btn-next" class="min-w-[44px] min-h-[44px] rounded-lg text-lg font-bold text-[#1e3a5f] hover:bg-white" aria-label="Next clue">&rsaquo;</button>
       </div>
+      <p id="pair-msg" class="msg text-center mb-2" aria-hidden="true"></p>
       <div id="word-bank" class="flex flex-wrap justify-center gap-2" role="group" aria-label="Answer words"></div>
-      <p id="pair-msg" class="msg text-center" aria-hidden="true"></p>
       <div class="flex gap-2 mt-3">
         <button id="btn-undo" class="flex-1 min-h-[44px] py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-700 hover:border-[#1e3a5f] disabled:opacity-40 disabled:cursor-not-allowed">Undo</button>
       </div>
@@ -730,11 +731,12 @@
     if (bad.length) selClue = bad[0];
     else if (selClue >= 0 && solved[selClue]) selClue = nextOpen(selClue, 1);
     render(); save();
+    const allRight = solved.filter(Boolean).length;   // every pair now on the board that is right
     const which = 'check ' + bad.map(i => '#' + (i + 1)).join(', ');
     if (!right && !bad.length) showMsg('Pair a clue with an answer, then check', 'check-msg');
-    else if (!bad.length)      showMsg(right === 1 ? 'That match is right!' : 'All ' + right + ' are right!', 'check-msg', 'good');
+    else if (!bad.length)      showMsg(allRight === 1 ? 'That match is right!' : 'All ' + allRight + ' are right!', 'check-msg', 'good');
     else if (!right)           showMsg('Not right yet — ' + which, 'check-msg', 'bad');
-    else                       showMsg(right + ' right — ' + which, 'check-msg', 'bad');
+    else                       showMsg(allRight + ' right — ' + which, 'check-msg', 'bad');
     if (maybeComplete()) return;
     if (bad.length) {
       focusClue(bad[0]);
