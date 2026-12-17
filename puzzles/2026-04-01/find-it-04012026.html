@@ -31,10 +31,11 @@
     @keyframes flip-in  { from{transform:rotateX(90deg)} to{transform:rotateX(0)} }
 
     .tile {
-      width: 62px; height: 62px;
+      width: clamp(40px, calc((100vw - 56px) / 6), 58px);
+      height: clamp(40px, calc((100vw - 56px) / 6), 58px);
       border: 2px solid #d1d5db;
       display: flex; align-items: center; justify-content: center;
-      font-size: 2rem; font-weight: 700; text-transform: uppercase;
+      font-size: clamp(1.1rem, 7vw, 1.8rem); font-weight: 700; text-transform: uppercase;
       font-family: inherit; box-sizing: border-box;
       transition: border-color .1s;
     }
@@ -46,7 +47,7 @@
     .row.shake { animation: shake .4s ease; }
 
     .key {
-      height: 58px; min-width: 43px; padding: 0 6px;
+      height: 58px; flex: 1; padding: 0 4px;
       border: none; border-radius: 6px;
       background: #d1d5db; color: #1f2937;
       font-size: .8rem; font-weight: 700; text-transform: uppercase;
@@ -57,7 +58,7 @@
     .key.correct{ background: #538d4e; color: #fff; }
     .key.present{ background: #c47f17; color: #fff; }
     .key.absent { background: #6c6c6c; color: #fff; }
-    .key.wide   { min-width: 65px; font-size: .72rem; }
+    .key.wide   { flex: 1.5; font-size: .72rem; }
 
     #toast {
       position: fixed; top: 72px; left: 50%; transform: translateX(-50%);
@@ -67,6 +68,8 @@
       white-space: nowrap;
     }
     #toast.show { opacity: 1; }
+
+    #keyboard { width: 100%; }
   </style>
 </head>
 <body class="bg-sky-50 text-stone-900 font-sans antialiased">
@@ -93,7 +96,7 @@
 
       <div id="grid" class="flex flex-col gap-1.5 items-center mb-4"></div>
       <p id="result" class="text-stone-700 font-medium mb-4" style="min-height:1.5rem" aria-live="polite"></p>
-      <div id="keyboard" class="flex flex-col gap-1.5 items-center"></div>
+      <div id="keyboard" class="flex flex-col gap-1.5"></div>
     </div>
   </main>
 
@@ -218,7 +221,7 @@
       const kb = document.getElementById('keyboard');
       ROWS.forEach(keys => {
         const rowEl = document.createElement('div');
-        rowEl.className = 'flex gap-1.5';
+        rowEl.className = 'flex gap-1.5 w-full';
         keys.forEach(k => {
           const btn = document.createElement('button');
           btn.textContent = k;
