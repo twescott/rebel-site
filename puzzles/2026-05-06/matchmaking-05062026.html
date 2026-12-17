@@ -58,7 +58,7 @@
     .word.selected { background: #1e3a5f; border-color: #1e3a5f; color: #fff; border-style: solid; }
     .word.locked   { background: #f0fdf4; border-color: #bbf7d0; color: #86a892; cursor: default; border-style: solid; }
     .word.shake    { animation: shake .35s ease; border-color: #dc2626; background: #fee2e2; color: #b91c1c; }
-    .word .tag { font-family: 'Inter', sans-serif; font-size: .7rem; font-weight: 600; letter-spacing: 0; }
+    .word .tag { font-family: 'Inter', sans-serif; font-size: .75rem; font-weight: 600; letter-spacing: 0; }
 
     /* ── Clue rows ────────────────────────────────────────────────────── */
     .mm-row { transition: border-color .15s, box-shadow .15s; }
@@ -77,6 +77,7 @@
     .slot .empty { display: inline-block; width: 9rem; max-width: 100%; border-bottom: 2px solid #a8a29e; height: 1.4rem; }
     .slot .ch { display: inline-flex; align-items: center; justify-content: center; min-width: .75em; font-size: 1rem; font-weight: 700; }
     .slot .sp { display: inline-block; width: .6em; }
+    .slot .wd { display: inline-flex; align-items: center; white-space: nowrap; }
     .slot .ch.circ { width: 1.6em; height: 1.6em; border: 2px solid #1c1917; border-radius: 50%; margin: 0 1px; }
     .mm-row.solved .slot .ch { color: #15803d; }
     .mm-row.solved .slot .ch.circ { background: #bbf7d0; color: #14532d; border-color: #15803d; animation: popIn .3s cubic-bezier(.17,.67,.35,1.3) both; }
@@ -113,6 +114,8 @@
     /* ── Messages: shown in place, next to the part of the puzzle they're about ── */
     .msg { font-size: .85rem; font-weight: 500; color: #374151; }
     .msg.on { min-height: 1.3rem; margin-top: .5rem; }
+    /* The "Matching:" bar and its feedback stay in view (below the nav) anywhere in the word bank. */
+    #bank-sticky { position: sticky; top: var(--nav-h, 56px); z-index: 20; background: #fff; margin: -.5rem -1rem 0; padding: .5rem 1rem 0; }
     #pair-msg { min-height: 2.6rem; margin-top: 0; display: flex; align-items: center; justify-content: center; line-height: 1.3rem; }
     .msg.bad { color: #b91c1c; }
     .msg.good { color: #15803d; }
@@ -187,12 +190,14 @@
     <!-- Answer words + what's being matched now -->
     <div id="bank-card" class="bg-white border border-gray-200 rounded-xl px-4 py-4 shadow-sm">
       <h2 class="text-xs font-semibold tracking-widest text-gray-400 uppercase text-center mb-3">Answer Words</h2>
+      <div id="bank-sticky">
       <div class="flex items-center gap-2 mb-3 bg-slate-50 border border-slate-200 rounded-lg px-1 py-1">
         <button id="btn-prev" class="min-w-[44px] min-h-[44px] rounded-lg text-lg font-bold text-[#1e3a5f] hover:bg-white" aria-label="Previous clue">&lsaquo;</button>
         <p id="now-matching" class="flex-1 text-sm text-gray-700 text-center leading-snug" aria-live="off"></p>
         <button id="btn-next" class="min-w-[44px] min-h-[44px] rounded-lg text-lg font-bold text-[#1e3a5f] hover:bg-white" aria-label="Next clue">&rsaquo;</button>
       </div>
       <p id="pair-msg" class="msg text-center mb-2" aria-hidden="true"></p>
+      </div>
       <div id="word-bank" class="flex flex-wrap justify-center gap-2" role="group" aria-label="Answer words"></div>
       <div class="flex gap-2 mt-3">
         <button id="btn-undo" class="flex-1 min-h-[44px] py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-700 hover:border-[#1e3a5f] disabled:opacity-40 disabled:cursor-not-allowed">Undo</button>
@@ -432,6 +437,7 @@
   // ── Build (once; later renders only update these elements so focus is never lost) ──
   const wordBtns = [];
   const rows = [];
+  let rover = 0;   // the answer word that takes the bank's single Tab stop
   function build() {
     const bank = $('word-bank');
     WORDS.forEach((w, k) => {
@@ -454,7 +460,7 @@
         '<button type="button" class="clue-btn flex-1">' +
           '<span class="flex items-baseline gap-2">' +
             '<span class="font-bold text-gray-400 text-sm min-w-[1.5rem]">' + (i + 1) + '.</span>' +
-            '<span class="text-gray-800 text-sm leading-snug flex-1"><span class="ctxt"></span> <strong>(' + c.pos + ')</strong></span>' +
+            '<span class="text-gray-800 text-sm leading-snug flex-1"><span class="ctxt"></span>&nbsp;<strong>(' + c.pos + ')</strong></span>' +
             '<span class="text-xs text-gray-400 whitespace-nowrap">1 pt</span>' +
             '<span class="check-mark hidden text-green-600 font-bold text-sm" aria-hidden="true">&#10003;</span>' +
           '</span>' +
@@ -491,10 +497,13 @@
       b.classList.toggle('selected', selWord === k);
       b.setAttribute('aria-pressed', selWord === k ? 'true' : 'false');
       b.setAttribute('aria-disabled', locked ? 'true' : 'false');
-      b.tabIndex = locked ? -1 : 0;
+      b.dataset.live = locked ? '0' : '1';
       b.querySelector('.tag').textContent = ci >= 0 ? (locked ? '✓' : '#' + (ci + 1)) : '';
       b.setAttribute('aria-label', WORDS[k] + (locked ? ', matched to clue ' + (ci + 1) : ci >= 0 ? ', paired with clue ' + (ci + 1) : ''));
     });
+    // One Tab stop for the whole bank (arrow keys move between words).
+    if (!wordBtns[rover] || wordBtns[rover].dataset.live !== '1') rover = wordBtns.findIndex(b => b.dataset.live === '1');
+    wordBtns.forEach((b, k) => { b.tabIndex = k === rover ? 0 : -1; });
   }
 
   function renderRow(i) {
@@ -513,12 +522,14 @@
       slot.innerHTML = '<span class="empty"></span>';
     } else {
       const word = WORDS[w], ci = circleIndex(word, c.pos);
+      let wd = null;   // letters grouped by word so a line only breaks between words
       [...word].forEach((ch, k) => {
         const s = document.createElement('span');
-        if (ch === ' ') { s.className = 'sp'; slot.appendChild(s); return; }
+        if (ch === ' ') { s.className = 'sp'; slot.appendChild(s); wd = null; return; }
+        if (!wd) { wd = document.createElement('span'); wd.className = 'wd'; slot.appendChild(wd); }
         s.className = 'ch' + (k === ci ? ' circ' : '');
         s.textContent = ch;
-        slot.appendChild(s);
+        wd.appendChild(s);
       });
       if (ci < 0) note = word + ' is too short to have a letter ' + c.pos + '.';
       if (wrong[i] && !solved[i]) note = (note ? note + ' ' : '') + 'Not this one — tap another answer, or Unpair.';
@@ -600,8 +611,9 @@
 
   // Keyboard users: after choosing a clue, go to the answer words.
   function focusBank(near) {
-    const order = wordBtns.slice(near || 0).concat(wordBtns.slice(0, near || 0));
-    const b = order.find(x => x.tabIndex === 0);
+    if (near == null) near = rover;
+    const order = wordBtns.slice(near).concat(wordBtns.slice(0, near));
+    const b = order.find(x => x.dataset.live === '1');
     if (b) b.focus();
   }
   function focusClue(i) { rows[i].querySelector('.clue-btn').focus(); }
@@ -612,7 +624,7 @@
     if (selWord >= 0) { const w = selWord; selWord = -1; doPair(i, w, kb, w); return; }
     selClue = i;
     render();
-    if (kb) focusBank(0);
+    if (kb) focusBank();
     else {
       // Bring the "Matching:" bar and the words back into view if they're off screen (any width).
       const r = $('bank-card').getBoundingClientRect();
@@ -671,7 +683,7 @@
     const circ = circledLetter(w, c.pos);
     showMsg((i + 1) + ' → ' + WORDS[w] + (circ ? ' (circled ' + circ + ')' : '') + (other >= 0 && other !== i ? ' — moved from ' + (other + 1) : ''), 'pair-msg');
     if (kb) {
-      if (selClue >= 0) focusBank(focusWord);
+      if (selClue >= 0) focusClue(selClue);
       else $('btn-check-all').focus();
     }
   }
@@ -684,7 +696,7 @@
     showMsg('Nice! Circled letter: ' + circ, 'pair-msg', 'good');
     if (maybeComplete()) return;
     if (CLUES.every((c, j) => solved[j])) { focusFinalArea(); return; }
-    if (kb) focusBank(focusWord);
+    if (kb && selClue >= 0) focusClue(selClue);
   }
 
   function unpairClue(i) {
@@ -933,7 +945,7 @@
   // Arrow keys move between answer words.
   $('word-bank').addEventListener('keydown', ev => {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.key)) return;
-    const live = wordBtns.filter(b => b.tabIndex === 0);
+    const live = wordBtns.filter(b => b.dataset.live === '1');
     const at = live.indexOf(document.activeElement);
     if (at < 0 || !live.length) return;
     ev.preventDefault();
@@ -944,6 +956,22 @@
     else j = live.length - 1;
     live[j].focus();
   });
+  // A focused word becomes the bank's Tab stop and is never left under the sticky "Matching:" bar.
+  $('word-bank').addEventListener('focusin', ev => {
+    const k = wordBtns.indexOf(ev.target);
+    if (k < 0) return;
+    rover = k; wordBtns.forEach((b, j) => { b.tabIndex = j === k ? 0 : -1; });
+    const top = $('bank-sticky').getBoundingClientRect().bottom, r = ev.target.getBoundingClientRect();
+    if (r.top < top + 4) window.scrollBy(0, r.top - top - 8);
+    else if (r.bottom > window.innerHeight) window.scrollBy(0, r.bottom - window.innerHeight + 8);
+  });
+  // Keep the sticky bar just under the nav, whatever the nav's height.
+  (function () {
+    const nav = document.querySelector('nav');
+    const set = () => document.documentElement.style.setProperty('--nav-h', nav.getBoundingClientRect().height + 'px');
+    set();
+    if (window.ResizeObserver) new ResizeObserver(set).observe(nav); else window.addEventListener('resize', set);
+  }());
   // Escape clears the current selection.
   document.addEventListener('keydown', ev => {
     if (ev.key !== 'Escape' || (selClue < 0 && selWord < 0)) return;
