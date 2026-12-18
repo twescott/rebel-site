@@ -386,6 +386,19 @@
     el.classList.remove('good', 'bad');
   }
   const entryMsg = i => document.querySelector('[data-entry="' + i + '"] .cg-msg');
+  // If a message under an answer ends up below the visible area (phones, or a clue
+  // near the bottom of the screen), scroll just enough to show it. No jump when it is
+  // already visible, and focus stays in the answer box.
+  function revealMsg(el) {
+    requestAnimationFrame(() => {
+      const vv = window.visualViewport;
+      const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+      const over = el.getBoundingClientRect().bottom + 8 - bottom;
+      if (over <= 0) return;
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollBy({ top: over, behavior: reduce ? 'auto' : 'smooth' });
+    });
+  }
 
   // ── Entries ────────────────────────────────────────────────────────────────
   function buildEntries() {
@@ -483,7 +496,7 @@
     save();
     const card = document.querySelector('[data-entry="' + i + '"]');
     card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
-    if (!quiet) showToast('Not quite \u2014 try again', entryMsg(i), 'bad');
+    if (!quiet) { showToast('Not quite \u2014 try again', entryMsg(i), 'bad'); revealMsg(entryMsg(i)); }
     return 'wrong';
   }
 
