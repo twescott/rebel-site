@@ -22,46 +22,67 @@
       }
     }
   </script>
+  <link rel="alternate" type="application/rss+xml" title="Rebel's Blog" href="feed.xml">
   <style>
     @keyframes shake   { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-5px)} 40%,80%{transform:translateX(5px)} }
     @keyframes popIn   { 0%{transform:scale(0.6);opacity:0} 70%{transform:scale(1.1)} 100%{transform:scale(1);opacity:1} }
     @keyframes fadeUp  { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
-    @keyframes pulse   { 0%,100%{opacity:1} 50%{opacity:.5} }
 
     body { font-family: 'Inter', sans-serif; }
 
+    /* Visible focus ring on every control */
+    a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+      outline: 3px solid #f59e0b; outline-offset: 2px;
+    }
+    .fb-chip:has(input:focus-visible) { outline: 3px solid #f59e0b; outline-offset: 2px; }
+    /* The Easy/Hard toggle clips anything outside its buttons, so draw their ring inside */
+    .mode-btn:focus-visible { outline-offset: -3px; }
+
+    /* Leave room for the sticky nav when scrolling to things */
+    #wb-grid, #bank-card, #completion { scroll-margin-top: 4.5rem; scroll-margin-bottom: .5rem; }
+
     /* ── Building grid ─────────────────────────────────────────────────── */
+    /* The shaded column is always 44px wide; every other column has the same width, so a
+       2-letter space is at least 44px wide on a 360px phone (the card runs edge to edge there).
+       This grid is only 11 columns wide, so it is capped at 11 x 44px: letters stay the same size as
+       in other Word Building grids instead of stretching across the card. */
     #wb-grid {
-      --cw: 44px;   /* wide columns (shaded column, 1-letter spaces): always a full tap target */
-      --cn: clamp(22px, calc((min(100vw, 576px) - 2rem - 14px - 2 * var(--cw)) / 9), 44px);
       display: grid;
       grid-auto-rows: 44px;
-      justify-content: center;
       row-gap: 3px;
+      width: 100%;
+      max-width: 484px;
+      margin: 0 auto;
     }
     .slot {
-      display: grid;
+      display: flex;
       position: relative;
+      padding: 0; border: 0; background: transparent;
+      cursor: pointer;
+      user-select: none; -webkit-user-select: none;
+      touch-action: manipulation;
+      min-width: 0;
+    }
+    .slot.ext-left { justify-content: flex-end; }
+    .slot .frame {
+      display: grid;
+      width: 100%; height: 100%;
       border: 2px solid #334155;
       border-radius: 4px;
       background: #fff;
-      cursor: pointer;
       overflow: hidden;
-      user-select: none;
-      -webkit-user-select: none;
-      touch-action: manipulation;
       transition: border-color .12s, box-shadow .12s;
     }
-    .slot.vertical { background: #d1d5db; border-color: #475569; }
-    .slot:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; z-index: 2; }
+    .slot.ext .frame { width: 50%; }   /* 1-letter space: the tap area also covers the empty column beside it */
+    .slot.vertical .frame { background: #d1d5db; border-color: #475569; }
+    .slot:focus-visible { outline: none; z-index: 2; }
+    .slot:focus-visible .frame { outline: 3px solid #f59e0b; outline-offset: 2px; }
     .slot .cell {
       min-width: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      display: flex; align-items: center; justify-content: center;
       font-family: 'Courier New', ui-monospace, monospace;
       font-weight: 700;
-      font-size: clamp(0.85rem, calc(var(--cn) * 0.55), 1.3rem);
+      font-size: clamp(0.85rem, 3.6vw, 1.3rem);
       color: #1e293b;
       border-right: 1px dotted #94a3b8;
       transition: background .2s, color .2s;
@@ -69,35 +90,34 @@
     .slot .cell:last-child { border-right: none; }
     .slot.vertical .cell { border-right: none; border-bottom: 1px dotted #6b7280; }
     .slot.vertical .cell:last-child { border-bottom: none; }
-    .slot.fits     { border-color: #3b82f6; box-shadow: 0 0 0 2px #bfdbfe; }
-    .slot.selected { border-color: #1e3a5f; box-shadow: 0 0 0 3px #93c5fd; }
-    .slot.locked   { border-color: #15803d; cursor: default; }
+    .slot.fits     .frame { border-color: #3b82f6; box-shadow: inset 0 0 0 2px #bfdbfe; }
+    .slot.selected .frame { border-color: #1e3a5f; box-shadow: inset 0 0 0 3px #93c5fd; }
+    .slot.locked   { cursor: default; }
+    .slot.locked   .frame { border-color: #15803d; }
     .slot.just-placed .cell { animation: popIn .3s cubic-bezier(.17,.67,.35,1.3) both; }
     .slot.shake { animation: shake .35s ease; }
     .cell.ok    { background: #dcfce7; color: #15803d; }
-    .cell.bad   { background: #fee2e2; color: #b91c1c; }
+    /* A wrong row is checked as a whole, so the whole row gets a tint (no single room is called out) */
+    .cell.bad   { background: #fee2e2; }
     .slot.vertical .cell.ok  { background: #bbf7d0; }
     .slot.vertical .cell.bad { background: #fecaca; }
     .cell.theme { background: #fcd34d !important; color: #1e3a5f !important; animation: popIn .4s cubic-bezier(.17,.67,.35,1.3) both; }
+    .cell.theme.still { animation: none; }
 
     /* ── Room tiles (bank) ─────────────────────────────────────────────── */
     .room {
-      display: inline-flex;
-      border: 2px solid #334155;
-      border-radius: 6px;
-      background: #fff;
+      display: inline-flex; justify-content: center;
+      min-width: 44px; min-height: 44px;
+      border: 2px solid #334155; border-radius: 6px;
+      background: #fff; padding: 0;
       cursor: pointer;
-      user-select: none;
-      -webkit-user-select: none;
+      user-select: none; -webkit-user-select: none;
       touch-action: manipulation;
       transition: background .12s, border-color .12s, opacity .12s, transform .08s;
-      padding: 0;
     }
     .room:active:not(:disabled) { transform: scale(0.96); }
-    .room { min-width: 44px; min-height: 44px; justify-content: center; }
-    .room:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
     .room .cell {
-      min-width: 30px; height: 44px; flex: 1;
+      min-width: 26px; height: 40px; flex: 1;
       display: flex; align-items: center; justify-content: center;
       font-family: 'Courier New', ui-monospace, monospace;
       font-weight: 700; font-size: 1.05rem; color: #1e293b;
@@ -105,35 +125,28 @@
     }
     .room .cell:last-child { border-right: none; }
     .room.vertical { flex-direction: column; background: #d1d5db; border-color: #475569; }
-    .room.vertical .cell { border-right: none; border-bottom: 1px dotted #6b7280; width: 44px; height: 32px; flex: none; }
+    .room.vertical .cell { border-right: none; border-bottom: 1px dotted #6b7280; width: 40px; height: 28px; flex: none; }
     .room.vertical .cell:last-child { border-bottom: none; }
     .room:hover:not(:disabled) { border-color: #1e3a5f; }
-    .room.selected { border-color: #1e3a5f; background: #dbeafe; box-shadow: 0 0 0 3px #93c5fd; }
+    .room.fits { border-color: #3b82f6; box-shadow: 0 0 0 2px #bfdbfe; }
+    .room.nofit { opacity: .5; }
+    .room.selected { border-color: #1e3a5f; background: #dbeafe; box-shadow: 0 0 0 3px #93c5fd; opacity: 1; }
     .room.vertical.selected { background: #bfdbfe; }
-    .room.used { opacity: 0.25; cursor: default; }
-    .room.wrong-flash { border-color: #dc2626 !important; background: #fee2e2 !important; animation: shake .35s ease; }
+    .room:disabled { opacity: 0.25; cursor: default; box-shadow: none; }
 
-    /* ── Toast ─────────────────────────────────────────────────────────── */
-    #toast {
-      position: fixed; left: 50%; transform: translateX(-50%);
-      bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-      max-width: calc(100vw - 32px); text-align: center;
-      background: #1f2937; color: #fff;
-      padding: 9px 18px; border-radius: 8px;
-      font-size: .85rem; font-weight: 500;
-      opacity: 0; transition: opacity .2s; z-index: 300;
-      pointer-events: none;
-    }
-    #toast.at-top { bottom: auto; top: 68px; }
-    #toast.show { opacity: 1; }
+    /* ── Messages: shown in place, next to the part of the puzzle they're about ── */
+    .msg { font-size: .85rem; font-weight: 500; color: #374151; text-align: center; }
+    .msg.on { min-height: 1.3rem; margin-top: .5rem; }
+    .msg.bad { color: #b91c1c; }
+    .msg.good { color: #15803d; }
 
-    /* ── Completion ────────────────────────────────────────────────────── */
+    /* Hint links: full-size tap targets */
+    .hint-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 .5rem; }
+
     .completion-card {
       background: linear-gradient(135deg, #1e3a5f 0%, #2d5a9e 100%);
-      border-radius: 16px;
-      padding: 1.75rem 1.5rem;
-      color: #fff;
-      text-align: center;
+      border-radius: 16px; padding: 1.75rem 1.5rem;
+      color: #fff; text-align: center;
       animation: fadeUp .5s ease both;
     }
   </style>
@@ -169,57 +182,64 @@
     <div class="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-800 leading-relaxed">
       Fill each row using chunks called <strong>rooms</strong> from the Room Bank to spell a word. The <strong>shaded center column</strong> also holds a word &mdash; split into rooms. When complete, read the shaded column top to bottom to reveal the hidden theme!
       <p class="mt-2 text-amber-700/80 text-xs">Tap a room, then tap a space of the same size to place it (or tap the space first). Tap a placed room to send it back to the bank.</p>
-      <div class="mt-2 text-xs text-amber-700/80">
-        Hints from this week's puzzles:
-        <a href="https://rebel-the-dog.com/puzzles/crossword-04222026.html" class="text-[#1e3a5f] underline hover:text-[#9b2226]">Crossword</a>
+      <div class="mt-1 text-xs text-amber-700/80 flex flex-wrap items-center">
+        <span class="mr-1">Hints from this week's puzzles:</span>
+        <span class="inline-flex items-center">
+        <a href="https://rebel-the-dog.com/puzzles/crossword-04222026.html" class="hint-link text-[#1e3a5f] underline hover:text-[#9b2226]">Crossword</a>
          &bull;
-        <a href="https://rebel-the-dog.com/puzzles/find-it-04222026.html" class="text-[#1e3a5f] underline hover:text-[#9b2226]">Find It!</a>
+        <a href="https://rebel-the-dog.com/puzzles/find-it-04222026.html" class="hint-link text-[#1e3a5f] underline hover:text-[#9b2226]">Find It!</a></span>
       </div>
     </div>
 
     <!-- Mode toggle -->
     <div>
-      <div class="flex rounded-xl border border-gray-200 bg-white overflow-hidden shadow-sm" id="mode-toggle">
+      <div class="flex rounded-xl border border-gray-200 bg-white overflow-hidden shadow-sm" id="mode-toggle" role="group" aria-label="Mode">
         <button data-mode="easy" class="mode-btn flex-1 min-h-[44px] py-2 text-sm font-semibold transition-colors">Easy</button>
         <button data-mode="hard" class="mode-btn flex-1 min-h-[44px] py-2 text-sm font-semibold transition-colors border-l border-gray-200">Hard</button>
       </div>
       <p id="mode-help" class="text-xs text-gray-400 text-center mt-1.5"></p>
     </div>
 
-    <!-- Building -->
-    <div class="bg-white border border-gray-200 rounded-xl px-1 py-4">
-      <div class="flex items-center justify-between mb-3 px-2">
-        <p class="text-xs font-semibold tracking-widest text-gray-400 uppercase">Building</p>
+    <!-- Building (nearly edge to edge on phones so every space is a full-size tap target) -->
+    <div id="grid-card" class="-mx-4 sm:mx-0 bg-white border-y sm:border border-gray-200 sm:rounded-xl px-[2px] sm:px-2 py-4">
+      <div class="flex items-center justify-between mb-3 px-4 sm:px-2">
+        <h2 class="text-xs font-semibold tracking-widest text-gray-400 uppercase">Building</h2>
         <p id="progress-label" class="text-xs font-semibold text-gray-400">0 / 5 built</p>
       </div>
       <div id="wb-grid" role="group" aria-label="Word Building grid"></div>
       <p id="theme-reveal" class="hidden mt-4 text-center text-sm text-gray-500">Hidden theme: <strong id="theme-word" class="font-serif text-lg text-[#1e3a5f] tracking-wide"></strong></p>
-    </div>
-
-    <!-- Controls -->
-    <div class="flex gap-2" id="controls">
-      <button id="btn-undo"  class="flex-1 min-h-[44px] py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-700 hover:border-[#1e3a5f] disabled:opacity-40 disabled:cursor-not-allowed">Undo</button>
-      <button id="btn-clear" class="flex-1 min-h-[44px] py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-700 hover:border-[#1e3a5f] disabled:opacity-40 disabled:cursor-not-allowed">Clear</button>
-      <button id="btn-check" class="hidden flex-1 min-h-[44px] py-2.5 rounded-xl bg-[#1e3a5f] text-white text-sm font-semibold hover:bg-[#162d4a] disabled:opacity-50 disabled:cursor-not-allowed">Check</button>
+      <div class="px-4 sm:px-2">
+        <!-- The message line sits right under the grid (above the buttons) so it stays on screen on phones -->
+        <p id="grid-msg" class="msg" aria-hidden="true"></p>
+        <div class="flex gap-2 mt-4" id="controls">
+          <button id="btn-undo"  class="flex-1 min-h-[44px] py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-700 hover:border-[#1e3a5f] disabled:opacity-40 disabled:cursor-not-allowed">Undo</button>
+          <button id="btn-clear" class="flex-1 min-h-[44px] py-2.5 rounded-xl border border-gray-300 bg-white text-sm font-semibold text-gray-700 hover:border-[#1e3a5f] disabled:opacity-40 disabled:cursor-not-allowed">Clear</button>
+          <button id="btn-check" class="hidden flex-1 min-h-[44px] py-2.5 rounded-xl bg-[#1e3a5f] text-white text-sm font-semibold hover:bg-[#162d4a] disabled:opacity-50 disabled:cursor-not-allowed">Check</button>
+        </div>
+      </div>
     </div>
 
     <!-- Room Bank -->
-    <div class="bg-white border border-gray-200 rounded-xl px-4 py-4">
-      <p class="text-xs font-semibold tracking-widest text-gray-400 uppercase text-center mb-3">Room Bank</p>
-      <p class="text-[0.65rem] font-semibold tracking-widest text-gray-400 uppercase text-center mb-1.5">Center Column</p>
-      <div id="bank-center" class="flex justify-center items-start gap-2 bg-gray-100 border border-gray-200 rounded-lg py-3 mb-3"></div>
-      <div id="bank-rooms" class="flex flex-wrap justify-center gap-2"></div>
+    <div id="bank-card" class="bg-white border border-gray-200 rounded-xl px-3 py-4">
+      <h2 class="text-xs font-semibold tracking-widest text-gray-400 uppercase text-center mb-3">Room Bank</h2>
+      <p class="text-xs font-semibold tracking-widest text-gray-400 uppercase text-center mb-1.5">Center Column</p>
+      <div id="bank-center" class="flex justify-center items-start gap-2 bg-gray-100 border border-gray-200 rounded-lg py-2 mb-3" role="group" aria-label="Shaded rooms"></div>
+      <div id="bank-rooms" class="flex flex-wrap justify-center gap-1.5" role="group" aria-label="Rooms"></div>
+      <p id="bank-msg" class="msg" aria-hidden="true"></p>
     </div>
 
     <!-- Completion (hidden until solved) -->
-    <div id="completion" class="hidden"></div>
+    <div id="completion" class="hidden" tabindex="-1"></div>
+
+    <div class="text-center">
+      <button id="btn-reset" class="min-h-[44px] px-4 py-2 rounded-xl text-sm font-semibold text-gray-500 underline hover:text-[#1e3a5f]">Start over</button>
+    </div>
 
   </main>
 
-
   <!-- ── Feedback ────────────────────────────────────────────────────────── -->
   <style>
-  .fb-chip{cursor:pointer;display:inline-flex;align-items:center;padding:.375rem .875rem;border:1.5px solid #d6d3d1;border-radius:9999px;font-size:.875rem;color:#57534e;transition:all .15s;user-select:none}
+  .fb-chip{cursor:pointer;display:inline-flex;align-items:center;min-height:44px;padding:.375rem .875rem;border:1.5px solid #d6d3d1;border-radius:9999px;font-size:.875rem;color:#57534e;transition:all .15s;user-select:none}
   .fb-chip:has(input:checked){border-color:#1e3a5f;background:#1e3a5f;color:#fff}
   .fb-chip:hover:not(:has(input:checked)){border-color:#1e3a5f;color:#1e3a5f}
   </style>
@@ -245,11 +265,11 @@
         </div>
       </div>
       <div id="fb-comment-wrap" style="max-height:0;overflow:hidden;transition:max-height .35s ease">
-        <div class="pb-4">
-          <textarea name="comment" placeholder="Anything else to add? (optional)" rows="3"
+        <div class="pb-4 px-1">
+          <textarea name="comment" placeholder="Anything else to add? (optional)" rows="3" tabindex="-1"
             class="w-full border border-stone-300 rounded-lg px-3 py-2 text-sm text-stone-800 resize-none focus:outline-none focus:ring-2 focus:ring-[#1e3a5f]"></textarea>
-          <button type="submit"
-            class="mt-2 px-5 py-2 bg-[#1e3a5f] text-white rounded-lg text-sm font-medium hover:bg-[#162d4a] transition-colors">
+          <button type="submit" tabindex="-1"
+            class="mt-2 min-h-[44px] px-5 py-2 bg-[#1e3a5f] text-white rounded-lg text-sm font-medium hover:bg-[#162d4a] transition-colors">
             Send feedback
           </button>
         </div>
@@ -266,6 +286,7 @@
       if(opened) return;
       opened = true;
       wrap.style.maxHeight = '300px';
+      wrap.querySelectorAll('textarea, button').forEach(function(el){ el.removeAttribute('tabindex'); });
     }
     document.querySelectorAll('#fb-form input[type="radio"]').forEach(function(r){
       r.addEventListener('change', openForm);
@@ -296,7 +317,8 @@
     </div>
   </footer>
 
-  <div id="toast" role="status" aria-live="polite"></div>
+
+  <div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
 
   <script>
   // ── Telemetry ─────────────────────────────────────────────────────────────
@@ -317,7 +339,7 @@
     }
     return {
       track: function (event, props) {
-        if (!KEY || KEY === '__POSTHOG_KEY__') return;
+        if (!KEY || KEY === '__POSTHOG_KEY__' || restoring) return;
         try {
           const payload = JSON.stringify({
             api_key: KEY, event, distinct_id: uid(),
@@ -329,13 +351,13 @@
     };
   }());
 
-  // ── Puzzle data (from the printable, Word Building 4/22/2026) ──────────────
+  // ── Puzzle data (from the printable, Word Building 4/22/2026) ───────────────
   // Answers are base64-encoded to avoid spoilers in source.
   const PUZZLE_NAME = 'Word Building 04222026';
   const ANSWERS = ['Rk9MSUFHRQ==', 'S0VSTUlU', 'RU5WWQ==', 'TU9ORVk=', 'U1VTVEFJTkFCTEU='].map(s => atob(s));
   const THEME   = atob('R1JFRU4=');
 
-  // Room Bank, in the printable's order.
+  // Room Bank, in the printable's order (shaded rooms are shown in their own group).
   const ROOMS = [
     { id: 'c0',  text: 'GRE', center: true },
     { id: 'c1',  text: 'EN',  center: true },
@@ -353,7 +375,8 @@
     { left: [3, 3], right: [2, 2] },
   ];
   const CENTER_SLOTS = [ { start: 0, len: 3 }, { start: 3, len: 2 } ];
-  const CENTER_COL = 6;   // 0-based grid column of the shaded column (11 columns total)
+  const CENTER_COL = 6;   // 0-based grid column of the shaded column
+  const NCOLS = 11;
 
   // ── Derived slots ──────────────────────────────────────────────────────────
   const roomById = Object.fromEntries(ROOMS.map(r => [r.id, r]));
@@ -379,12 +402,15 @@
   });
   const slotById = Object.fromEntries(SLOTS.map(s => [s.id, s]));
   const NROWS = ROW_LAYOUT.length;
-  const NCOLS = 11;
-  // Columns holding the shaded column or a 1-letter space are full width (44px) so every
-  // space is a comfortable tap target on a phone; the other columns narrow to fit.
-  const WIDE_COLS = new Set([CENTER_COL]);
-  SLOTS.forEach(s => { if (!s.vertical && s.len === 1) WIDE_COLS.add(s.col); });
-  const colW = c => WIDE_COLS.has(c) ? 'var(--cw)' : 'var(--cn)';
+  // Reading order (top to bottom, left to right) for arrow keys.
+  const ORDER = SLOTS.slice().sort((a, b) => a.row - b.row || a.col - b.col);
+  // A 1-letter space is narrower than a finger, so its tap area also covers the empty column beside it.
+  SLOTS.forEach(s => {
+    if (s.vertical || s.len !== 1) return;
+    const used = c => SLOTS.some(o => o.rows.includes(s.row) && c >= o.col && c < o.col + (o.vertical ? 1 : o.len));
+    if (s.col + 1 < NCOLS && !used(s.col + 1)) s.ext = 'right';
+    else if (s.col > 0 && !used(s.col - 1)) s.ext = 'left';
+  });
   // Human-readable position, for screen readers.
   SLOTS.forEach(s => {
     if (s.vertical) {
@@ -409,25 +435,46 @@
   let solved      = false;
   let justPlaced  = null;
   let shakeRows   = [];
+  let restoring   = true;     // true while the page is loading saved progress
   const wrongCounts = new Array(NROWS).fill(0);
   const t0 = Date.now();
-  let toastTimer;
 
-  // ── Helpers ────────────────────────────────────────────────────────────────
-  function showToast(msg, ms = 1800) {
-    const el = document.getElementById('toast');
+  const $ = id => document.getElementById(id);
+  const slotEl = sid => document.querySelector('[data-slot="' + sid + '"]');
+  const roomEl = rid => document.querySelector('[data-room="' + rid + '"]');
+
+  // ── Messages: written into a line next to the part of the puzzle they're about (never over it).
+  //    The line keeps its height once used, so the layout doesn't jump when the text clears.
+  const msgTimers = new Map();
+  function showMsg(msg, where, kind) {
+    if (restoring) return;
+    const el = $(where);
     el.textContent = msg;
-    // Messages sit at the bottom of the screen; if the grid is down there, use the top instead.
-    el.classList.remove('at-top');
-    const g = document.getElementById('wb-grid').getBoundingClientRect();
-    const t = el.getBoundingClientRect();
-    if (g.bottom > t.top - 8 && g.top < t.bottom + 8) el.classList.add('at-top');
-    el.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+    el.classList.add('on');
+    el.classList.toggle('good', kind === 'good');
+    el.classList.toggle('bad', kind === 'bad');
+    $('sr-status').textContent = msg;
+    clearTimeout(msgTimers.get(el));
+    msgTimers.set(el, setTimeout(() => { el.textContent = ''; }, 3500));
   }
+  function clearMsgs() {
+    clearTimeout(srTimer);
+    $('sr-status').textContent = '';
+    ['grid-msg', 'bank-msg'].forEach(id => { clearTimeout(msgTimers.get($(id))); $(id).textContent = ''; });
+  }
+  let srTimer;
+  function srSay(msg) { $('sr-status').textContent = ''; clearTimeout(srTimer); srTimer = setTimeout(() => { $('sr-status').textContent = msg; }, 30); }
+
+  // Scroll so an element is fully on screen (below the sticky nav), if it isn't already.
+  function ensureVisible(el) {
+    const r = el.getBoundingClientRect();
+    const navH = document.querySelector('nav').getBoundingClientRect().bottom;
+    if (r.top < navH || r.bottom > window.innerHeight) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
   const isPlaced = rid => Object.values(placement).includes(rid);
   const slotText = s => placement[s.id] ? roomById[placement[s.id]].text : null;
+  const fits = (room, s) => !!room.center === s.vertical && room.text.length === s.len;
 
   function rowString(r) {
     const p = rowParts[r];
@@ -446,17 +493,18 @@
   }
 
   // Call after any placement change: drop stale right/wrong marks, auto-check in Easy.
-  function afterChange() {
+  function afterChange(where) {
     for (let r = 0; r < NROWS; r++) {
       const str = rowString(r);
       if (str !== rowCache[r]) { confirmed[r] = false; wrong[r] = false; rowCache[r] = str; }
     }
-    if (mode === 'easy') checkRows(false);
+    if (mode === 'easy') checkRows(false, where);
     render();
+    save();
   }
 
   // Check every full row that isn't already marked. Returns {right, bad}.
-  function checkRows(explicit) {
+  function checkRows(explicit, where) {
     let right = 0, bad = 0;
     const newlyRight = [], newlyBad = [];
     for (let r = 0; r < NROWS; r++) {
@@ -464,96 +512,63 @@
       const str = rowCache[r];
       if (!str) continue;
       if (str === ANSWERS[r]) { confirmed[r] = true; right++; newlyRight.push(r); }
-      else { wrong[r] = true; bad++; newlyBad.push(r); wrongCounts[r]++; }
+      else { wrong[r] = true; bad++; newlyBad.push(r); if (!restoring) wrongCounts[r]++; }
     }
     newlyRight.forEach(r => T.track('wb_row_check', { puzzle: PUZZLE_NAME, row: r + 1, correct: true,  mode, wrong_attempts: wrongCounts[r] }));
     newlyBad.forEach(r   => T.track('wb_row_check', { puzzle: PUZZLE_NAME, row: r + 1, correct: false, mode, attempt: wrongCounts[r] }));
-    shakeRows = newlyBad;
+    if (!restoring) shakeRows = newlyBad;
 
-    const allDone = confirmed.every(Boolean);
-    if (allDone) { solved = true; selRoom = selSlot = null; showToast('Solved! Read the shaded column'); setTimeout(showCompletion, 600); }
-    else if (explicit) {
-      if (!right && !bad) showToast('Fill in a whole row, then check');
-      else if (!bad)      showToast(right === 1 ? 'That row is right!' : 'All ' + right + ' rows are right!');
-      else if (!right)    showToast(bad === 1 ? 'That row isn’t right — try again' : bad + ' rows aren’t right — try again');
-      else                showToast(right + ' right, ' + bad + ' not right yet');
+    if (confirmed.every(Boolean)) {
+      solved = true; selRoom = selSlot = null;
+      if (!restoring) { showMsg('Solved! Read the shaded column', 'grid-msg', 'good'); setTimeout(showCompletion, 600); }
+    } else if (explicit) {
+      if (!right && !bad) showMsg(wrong.some(Boolean) ? 'The red rows still aren\u2019t right' : 'Fill in a whole row, then check', where, wrong.some(Boolean) ? 'bad' : undefined);
+      else if (!bad)      showMsg(right === 1 ? 'That row is right!' : 'All ' + right + ' rows are right!', where, 'good');
+      else if (!right)    showMsg(bad === 1 ? 'Row ' + (newlyBad[0] + 1) + ' isn’t right — try again' : bad + ' rows aren’t right — try again', where, 'bad');
+      else                showMsg(right + ' right, ' + bad + ' not right yet', where, 'bad');
     } else {
-      if (newlyBad.length)        showToast('Row ' + (newlyBad[0] + 1) + ' isn’t right — try again');
-      else if (newlyRight.length) showToast('Nice! Row ' + (newlyRight[0] + 1) + ' is right');
+      if (newlyBad.length)        showMsg('Row ' + (newlyBad[0] + 1) + ' isn’t right — try again', where, 'bad');
+      else if (newlyRight.length) showMsg('Nice! Row ' + (newlyRight[0] + 1) + ' is right', where, 'good');
     }
     return { right, bad };
   }
 
-  function snapshot() { undoStack.push(Object.assign({}, placement)); if (undoStack.length > 100) undoStack.shift(); }
+  function snapshot() { undoStack.push(Object.assign({}, placement)); if (undoStack.length > 200) undoStack.shift(); }
 
-  // ── Actions ────────────────────────────────────────────────────────────────
-  function tryPlace(rid, sid) {
-    const room = roomById[rid], slot = slotById[sid];
-    if (!!room.center !== slot.vertical) {
-      showToast(room.center ? 'Shaded rooms go in the shaded center column' : 'Only shaded rooms go in the shaded column');
-      flashSlot(sid); return false;
-    }
-    if (room.text.length !== slot.len) {
-      showToast('That room has ' + room.text.length + ' letter' + (room.text.length > 1 ? 's' : '') +
-                '; this space holds ' + slot.len);
-      flashSlot(sid); return false;
-    }
-    snapshot();
-    placement[sid] = rid;      // any room already here goes back to the bank
-    selRoom = selSlot = null;
-    justPlaced = sid;
-    afterChange();
-    return true;
-  }
-
-  function onSlot(sid) {
-    if (solved) return;
-    const slot = slotById[sid];
-    if (isLocked(slot)) { showToast('Already built — nice!'); return; }
-    if (selRoom) { tryPlace(selRoom, sid); return; }
-    if (placement[sid]) {
-      snapshot();
-      delete placement[sid];
-      selSlot = null;
-      afterChange();
-      return;
-    }
-    selSlot = (selSlot === sid) ? null : sid;
-    render();
-  }
-
-  function onRoom(rid) {
-    if (solved || isPlaced(rid)) return;
-    if (selSlot) { tryPlace(rid, selSlot); return; }
-    selRoom = (selRoom === rid) ? null : rid;
-    render();
-  }
-
-  // Undo goes back through earlier moves; rooms in solved rows stay where they are.
-  function onUndo() {
-    if (solved || !undoStack.length) return;
+  // ── Undo ───────────────────────────────────────────────────────────────────
+  // Undo steps back through earlier moves; rooms in solved rows stay where they are, so a step
+  // that would only have moved those is skipped. Returns null when there is nothing left to undo.
+  const plKey = pl => JSON.stringify(Object.keys(pl).sort().map(k => [k, pl[k]]));
+  function undoTarget() {
+    if (solved) return null;
     const keep = SLOTS.filter(s => placement[s.id] && isLocked(s)).map(s => [s.id, placement[s.id]]);
-    const key = pl => JSON.stringify(Object.keys(pl).sort().map(k => [k, pl[k]]));
-    const nowKey = key(placement);
-    let skipped = false;
-    while (undoStack.length) {
-      const snap = Object.assign({}, undoStack.pop());
-      const raw = key(snap);
+    const nowKey = plKey(placement);
+    for (let i = undoStack.length - 1; i >= 0; i--) {
+      const snap = Object.assign({}, undoStack[i]);
       keep.forEach(([sid, rid]) => {
         Object.keys(snap).forEach(k => { if (snap[k] === rid) delete snap[k]; });
         snap[sid] = rid;
       });
-      if (key(snap) !== raw) skipped = true;
-      if (key(snap) !== nowKey) {
-        placement = snap;
-        selRoom = selSlot = null;
-        if (skipped) showToast('Solved rows stay put');
-        afterChange();
-        return;
-      }
+      if (plKey(snap) !== nowKey) return { i, snap };
     }
-    showToast('Nothing left to undo \u2014 solved rows stay put');
-    render();
+    return null;
+  }
+
+  function onUndo() {
+    const t = undoTarget();
+    if (!t) return;
+    const before = Object.assign({}, placement);
+    undoStack.length = t.i;
+    placement = t.snap;
+    selRoom = selSlot = null;
+    clearMsgs();
+    afterChange('grid-msg');
+    srSay('Undone');
+    if ($('btn-undo').disabled) {
+      // Nothing more to undo: put focus on the space that just changed.
+      const changed = ORDER.find(s => before[s.id] !== placement[s.id]) || ORDER[0];
+      slotEl(changed.id).focus();
+    }
   }
 
   function onClear() {
@@ -563,147 +578,267 @@
     snapshot();
     removable.forEach(sid => delete placement[sid]);
     selRoom = selSlot = null;
-    afterChange();
+    clearMsgs();
+    afterChange('grid-msg');
+    srSay('Cleared');
+    if ($('btn-clear').disabled && document.activeElement === document.body) $('btn-undo').focus();
   }
 
   function onCheck() {
     if (solved) return;
-    checkRows(true);
+    clearMsgs();
+    checkRows(true, 'grid-msg');
     render();
+    save();
+  }
+
+  // ── Placing rooms ──────────────────────────────────────────────────────────
+  function tryPlace(rid, sid, kb, where) {
+    const room = roomById[rid], slot = slotById[sid];
+    if (!!room.center !== slot.vertical) {
+      showMsg(room.center ? 'Shaded rooms go in the shaded center column' : 'Only shaded rooms go in the shaded column', where, 'bad');
+      flashSlot(sid); return false;
+    }
+    if (room.text.length !== slot.len) {
+      showMsg('That room has ' + room.text.length + ' letter' + (room.text.length > 1 ? 's' : '') +
+              '; this space holds ' + slot.len, where, 'bad');
+      flashSlot(sid); return false;
+    }
+    snapshot();
+    placement[sid] = rid;      // any room already here goes back to the bank
+    selRoom = selSlot = null;
+    justPlaced = sid;
+    clearMsgs();
+    afterChange(where);
+    if (kb || document.activeElement === document.body) slotEl(sid).focus({ preventScroll: !kb });
+    return true;
+  }
+
+  function onSlot(sid, kb) {
+    if (solved) return;
+    const slot = slotById[sid];
+    if (isLocked(slot)) { showMsg('Already built', 'grid-msg', 'good'); return; }
+    if (selRoom) { tryPlace(selRoom, sid, kb, 'grid-msg'); return; }
+    clearMsgs();
+    if (placement[sid]) {
+      snapshot();
+      const t = slotText(slot);
+      delete placement[sid];
+      selSlot = null;
+      afterChange('grid-msg');
+      srSay(t + ' back in the bank');
+      return;
+    }
+    if (selSlot === sid) { selSlot = null; render(); return; }
+    selSlot = sid;
+    render();
+    if (kb) {
+      const r = ROOMS.find(x => !isPlaced(x.id) && fits(x, slot));
+      if (r) roomEl(r.id).focus();
+      else showMsg('No room left that fits here', 'grid-msg');
+    } else ensureVisible($('bank-card'));
+  }
+
+  function onRoom(rid, kb) {
+    if (solved || isPlaced(rid)) return;
+    if (selSlot) { tryPlace(rid, selSlot, kb, 'bank-msg'); return; }
+    clearMsgs();
+    if (selRoom === rid) { selRoom = null; render(); return; }
+    selRoom = rid;
+    render();
+    if (kb) {
+      const room = roomById[rid];
+      const open = ORDER.filter(s => !isLocked(s) && fits(room, s));
+      const s = open.find(x => !placement[x.id]) || open[0];
+      if (s) slotEl(s.id).focus();
+    } else ensureVisible($('wb-grid'));
+  }
+
+  function cancelSelection() {
+    const back = selSlot ? slotEl(selSlot) : selRoom ? roomEl(selRoom) : null;
+    selRoom = selSlot = null;
+    clearMsgs();
+    render();
+    if (back && !back.disabled) back.focus();
   }
 
   function setMode(m) {
-    if (m === mode || solved) return;
+    if (solved && !restoring) return;
     mode = m;
-    if (mode === 'hard') wrong.fill(false);
-    else checkRows(false);
+    if (mode === 'hard') { if (!restoring) wrong.fill(false); }
+    else checkRows(false, 'grid-msg');
     render();
+    save();
   }
 
   function flashSlot(sid) {
-    const el = document.querySelector('[data-slot="' + sid + '"]');
+    const el = slotEl(sid);
     if (!el) return;
     el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
   }
 
-  // ── Rendering ──────────────────────────────────────────────────────────────
-  function render() {
-    // Remember keyboard focus so it survives the redraw.
-    const ae = document.activeElement;
-    const focusSlot = ae && ae.dataset ? ae.dataset.slot : null;
-    const focusRoom = ae && ae.dataset ? ae.dataset.room : null;
-    const placedInto = justPlaced;
-
-    // Grid
-    const grid = document.getElementById('wb-grid');
-    grid.innerHTML = '';
-    grid.style.gridTemplateColumns = Array.from({ length: NCOLS }, (_, c) => colW(c)).join(' ');
-    const selLen = selRoom ? roomById[selRoom].text.length : null;
-    const selCenter = selRoom ? !!roomById[selRoom].center : null;
-    SLOTS.forEach(s => {
-      const el = document.createElement('div');
-      el.className = 'slot' + (s.vertical ? ' vertical' : '');
+  // ── Building the page ──────────────────────────────────────────────────────
+  function buildGrid() {
+    const grid = $('wb-grid');
+    grid.style.gridTemplateColumns = Array.from({ length: NCOLS }, (_, c) => c === CENTER_COL ? '44px' : 'minmax(0, 1fr)').join(' ');
+    ORDER.forEach(s => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'slot' + (s.vertical ? ' vertical' : '') + (s.ext ? ' ext' + (s.ext === 'left' ? ' ext-left' : '') : '');
       el.dataset.slot = s.id;
-      el.setAttribute('role', 'button');
-      el.tabIndex = 0;
-      if (s.vertical) {
-        el.style.gridTemplateRows = 'repeat(' + s.len + ', 1fr)';
-      } else {
-        el.style.gridTemplateColumns = Array.from({ length: s.len }, (_, k) =>
-          'calc(' + colW(s.col + k) + ' - ' + (4 / s.len).toFixed(3) + 'px)').join(' ');
-      }
-      el.style.gridColumn = (s.col + 1) + ' / span ' + (s.vertical ? 1 : s.len);
+      const span = s.vertical ? 1 : s.len + (s.ext ? 1 : 0);
+      const col  = s.ext === 'left' ? s.col - 1 : s.col;
+      el.style.gridColumn = (col + 1) + ' / span ' + span;
       el.style.gridRow    = (s.row + 1) + ' / span ' + (s.vertical ? s.len : 1);
-      const locked = isLocked(s);
-      if (locked) el.classList.add('locked');
-      if (placement[s.id]) el.classList.add('filled');
-      if (selSlot === s.id) el.classList.add('selected');
-      if (selRoom && !locked && selLen === s.len && selCenter === s.vertical) el.classList.add('fits');
-      if (justPlaced === s.id) el.classList.add('just-placed');
-      if (s.rows.some(r => shakeRows.includes(r)) && placement[s.id]) el.classList.add('shake');
-      const txt = slotText(s);
+      const frame = document.createElement('span');
+      frame.className = 'frame';
+      frame.setAttribute('aria-hidden', 'true');
+      if (s.vertical) frame.style.gridTemplateRows = 'repeat(' + s.len + ', 1fr)';
+      else frame.style.gridTemplateColumns = 'repeat(' + s.len + ', minmax(0, 1fr))';
       for (let k = 0; k < s.len; k++) {
-        const r = s.vertical ? s.rows[k] : s.row;
         const c = document.createElement('span');
         c.className = 'cell';
-        c.textContent = txt ? txt[k] : '';
-        if (confirmed[r]) c.classList.add('ok');
-        else if (wrong[r] && txt) c.classList.add('bad');
-        if (solved && s.vertical) { c.classList.add('theme'); c.style.animationDelay = (r * 0.12) + 's'; }
-        el.appendChild(c);
+        frame.appendChild(c);
       }
-      let state;
-      if (txt) state = 'holds ' + txt.split('').join(' ') + (locked ? ', solved' : wrong[s.row] && !s.vertical ? ', not right' : ', press to remove');
-      else state = selRoom ? 'empty, press to place ' + roomById[selRoom].text : 'empty';
-      el.setAttribute('aria-label', s.label + ', ' + state);
-      if (selSlot === s.id) el.setAttribute('aria-pressed', 'true');
-      el.addEventListener('click', () => onSlot(s.id));
-      el.addEventListener('keydown', e => {
-        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); onSlot(s.id); }
-      });
+      el.appendChild(frame);
+      el.addEventListener('click', ev => onSlot(s.id, ev.detail === 0));
       grid.appendChild(el);
+    });
+    // Arrow keys move around the grid.
+    grid.addEventListener('keydown', ev => {
+      const sid = document.activeElement && document.activeElement.dataset.slot;
+      if (!sid || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.key)) return;
+      ev.preventDefault();
+      const s = slotById[sid], i = ORDER.indexOf(s);
+      let t = null;
+      if (ev.key === 'ArrowLeft')  t = ORDER[(i - 1 + ORDER.length) % ORDER.length];
+      if (ev.key === 'ArrowRight') t = ORDER[(i + 1) % ORDER.length];
+      if (ev.key === 'Home') t = ORDER[0];
+      if (ev.key === 'End')  t = ORDER[ORDER.length - 1];
+      if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
+        const up = ev.key === 'ArrowUp';
+        const mid = s.col + (s.vertical ? 0 : (s.len - 1) / 2);
+        for (let r = up ? s.rows[0] - 1 : s.rows[s.rows.length - 1] + 1; r >= 0 && r < NROWS && !t; r += up ? -1 : 1) {
+          const inRow = SLOTS.filter(o => o.rows.includes(r));
+          inRow.sort((a, b) => Math.abs(a.col + (a.vertical ? 0 : (a.len - 1) / 2) - mid) - Math.abs(b.col + (b.vertical ? 0 : (b.len - 1) / 2) - mid));
+          t = inRow[0] || null;
+        }
+      }
+      if (t) slotEl(t.id).focus();
+    });
+  }
+
+  function buildBank() {
+    ROOMS.forEach(room => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'room' + (room.center ? ' vertical' : '');
+      b.dataset.room = room.id;
+      for (const ch of room.text) {
+        const c = document.createElement('span'); c.className = 'cell'; c.textContent = ch; c.setAttribute('aria-hidden', 'true'); b.appendChild(c);
+      }
+      b.addEventListener('click', ev => onRoom(room.id, ev.detail === 0));
+      (room.center ? $('bank-center') : $('bank-rooms')).appendChild(b);
+    });
+    // Arrow keys move between rooms that are still in the bank.
+    $('bank-card').addEventListener('keydown', ev => {
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(ev.key)) return;
+      const live = [...document.querySelectorAll('.room')].filter(b => !b.disabled);
+      const at = live.indexOf(document.activeElement);
+      if (at < 0 || !live.length) return;
+      ev.preventDefault();
+      let j = at;
+      if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') j = (at - 1 + live.length) % live.length;
+      else if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') j = (at + 1) % live.length;
+      else if (ev.key === 'Home') j = 0;
+      else j = live.length - 1;
+      live[j].focus();
+    });
+  }
+
+  // ── Rendering (updates the existing elements, so keyboard focus stays put) ──
+  function render() {
+    const selR = selRoom ? roomById[selRoom] : null;
+    const selS = selSlot ? slotById[selSlot] : null;
+    SLOTS.forEach(s => {
+      const el = slotEl(s.id);
+      const locked = isLocked(s);
+      const txt = slotText(s);
+      el.classList.toggle('locked', locked);
+      el.classList.toggle('selected', selSlot === s.id);
+      el.classList.toggle('fits', !!selR && !locked && fits(selR, s));
+      el.classList.toggle('just-placed', justPlaced === s.id);
+      if (shakeRows.length && s.rows.some(r => shakeRows.includes(r)) && txt) {
+        el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+      }
+      el.querySelectorAll('.cell').forEach((c, k) => {
+        const r = s.vertical ? s.rows[k] : s.row;
+        c.textContent = txt ? txt[k] : '';
+        c.classList.toggle('ok', confirmed[r]);
+        c.classList.toggle('bad', !confirmed[r] && wrong[r] && !!txt);
+        c.classList.toggle('theme', solved && s.vertical);
+        if (solved && s.vertical && restoring) c.classList.add('still');   // no pop-in when reloading a solved puzzle
+        c.style.animationDelay = solved && s.vertical ? (r * 0.12) + 's' : '';
+      });
+      // Rows are checked as a whole, so a wrong mark is about the row, not this room.
+      const badRows = s.rows.filter(r => wrong[r] && !confirmed[r]).map(r => 'row ' + (r + 1));
+      const rowNote = badRows.length ? '; ' + badRows.join(' and ') + (badRows.length > 1 ? ' aren\u2019t' : ' isn\u2019t') + ' right' : '';
+      const selTxt = selR ? selR.text.split('').join(' ') : '';
+      const canPlace = !!selR && !locked && fits(selR, s);
+      let state;
+      if (txt) state = 'holds ' + txt.split('').join(' ') + (locked ? ', built' : rowNote + (canPlace ? ', press to swap in ' + selTxt : selR ? ', ' + selTxt + ' doesn\u2019t fit here' : ', press to remove'));
+      else state = 'empty' + (canPlace ? ', press to place ' + selTxt : selR ? ', ' + selTxt + ' doesn\u2019t fit here' : '');
+      el.setAttribute('aria-label', s.label + ', ' + state);
+      el.setAttribute('aria-pressed', selSlot === s.id ? 'true' : 'false');
     });
     justPlaced = null;
     shakeRows = [];
 
-    // Bank
-    const bc = document.getElementById('bank-center'), br = document.getElementById('bank-rooms');
-    bc.innerHTML = ''; br.innerHTML = '';
     ROOMS.forEach(room => {
-      const b = document.createElement('button');
+      const b = roomEl(room.id);
       const used = isPlaced(room.id);
-      b.className = 'room' + (room.center ? ' vertical' : '') + (used ? ' used' : '') + (selRoom === room.id ? ' selected' : '');
       b.disabled = used || solved;
-      b.dataset.room = room.id;
+      b.classList.toggle('selected', selRoom === room.id);
+      b.classList.toggle('fits',  !!selS && !used && fits(room, selS));
+      b.classList.toggle('nofit', !!selS && !used && !fits(room, selS));
       b.setAttribute('aria-label', (room.center ? 'Shaded room ' : 'Room ') + room.text.split('').join(' ') + (used ? ', placed' : ''));
       b.setAttribute('aria-pressed', selRoom === room.id ? 'true' : 'false');
-      for (const ch of room.text) {
-        const c = document.createElement('span'); c.className = 'cell'; c.textContent = ch; b.appendChild(c);
-      }
-      b.addEventListener('click', () => onRoom(room.id));
-      (room.center ? bc : br).appendChild(b);
     });
 
-    // Restore focus (a room that just got placed hands focus to its space).
-    let target = null;
-    if (focusSlot) target = grid.querySelector('[data-slot="' + focusSlot + '"]');
-    else if (focusRoom) {
-      target = document.querySelector('[data-room="' + focusRoom + '"]');
-      if (target && target.disabled && placedInto) target = grid.querySelector('[data-slot="' + placedInto + '"]');
-    }
-    if (target && !target.disabled) target.focus({ preventScroll: true });
-
-    // Progress / controls / mode
     const built = confirmed.filter(Boolean).length;
-    document.getElementById('progress-label').textContent = built + ' / ' + NROWS + ' built';
-    document.getElementById('btn-undo').disabled  = solved || !undoStack.length;
-    document.getElementById('btn-clear').disabled = solved || !Object.keys(placement).some(sid => !isLocked(slotById[sid]));
-    const chk = document.getElementById('btn-check');
-    chk.classList.toggle('hidden', mode !== 'hard');
-    chk.disabled = solved;
+    $('progress-label').textContent = built + ' / ' + NROWS + ' built';
+    $('btn-undo').disabled  = !undoTarget();
+    $('btn-clear').disabled = solved || !Object.keys(placement).some(sid => !isLocked(slotById[sid]));
+    $('btn-check').classList.toggle('hidden', mode !== 'hard');
+    $('btn-check').disabled = solved;
     document.querySelectorAll('.mode-btn').forEach(b => {
       const on = b.dataset.mode === mode;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.disabled = solved && !on;
       b.classList.toggle('bg-[#1e3a5f]', on);
       b.classList.toggle('text-white', on);
       b.classList.toggle('text-gray-500', !on);
     });
-    document.getElementById('mode-help').textContent = mode === 'easy'
+    $('mode-help').textContent = solved ? '' : mode === 'easy'
       ? 'Easy: each row is checked as soon as it’s full.'
       : 'Hard: no hints until you tap Check.';
   }
 
   // ── Completion ─────────────────────────────────────────────────────────────
+  let completed = false;
   function showCompletion() {
+    if (completed) return;
+    completed = true;
     T.track('wb_complete', {
       puzzle: PUZZLE_NAME,
       mode,
       seconds: Math.round((Date.now() - t0) / 1000),
       total_wrong: wrongCounts.reduce((s, n) => s + n, 0),
     });
-    document.getElementById('theme-word').textContent = THEME;
-    document.getElementById('theme-reveal').classList.remove('hidden');
-    document.getElementById('controls').classList.add('hidden');
-    const comp = document.getElementById('completion');
+    $('theme-word').textContent = THEME;
+    $('theme-reveal').classList.remove('hidden');
+    $('controls').classList.add('hidden');
+    const comp = $('completion');
     comp.classList.remove('hidden');
     comp.innerHTML =
       '<div class="completion-card">' +
@@ -713,18 +848,81 @@
         '<p class="text-lg font-semibold mb-1">🎉 Puzzle complete!<\/p>' +
         '<p class="text-sky-100 text-sm">Like this puzzle? Come play at Trivia Night!<\/p>' +
       '<\/div>';
-    comp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (!restoring) {
+      comp.focus({ preventScroll: true });
+      comp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
+  // ── Saved progress (this browser only) ─────────────────────────────────────
+  const SAVE_KEY = 'rebel-word-building-04222026';
+  function save() {
+    if (restoring) return;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        v: 1, mode, placement, confirmed: confirmed.slice(), wrong: wrong.slice(),
+      }));
+    } catch (e) {}
+  }
+  function restore() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) {}
+    if (!d || d.v !== 1 || !d.placement || typeof d.placement !== 'object') return 'easy';
+    const used = new Set();
+    Object.keys(d.placement).forEach(sid => {
+      const s = slotById[sid], rid = d.placement[sid], room = roomById[rid];
+      if (s && room && !used.has(rid) && fits(room, s)) { placement[sid] = rid; used.add(rid); }
+    });
+    for (let r = 0; r < NROWS; r++) {
+      rowCache[r] = rowString(r);
+      confirmed[r] = Array.isArray(d.confirmed) && d.confirmed[r] === true && rowCache[r] === ANSWERS[r];
+      wrong[r] = Array.isArray(d.wrong) && d.wrong[r] === true && !!rowCache[r] && rowCache[r] !== ANSWERS[r];
+    }
+    return d.mode === 'hard' ? 'hard' : 'easy';
   }
 
   // ── Init ───────────────────────────────────────────────────────────────────
-  document.getElementById('mode-toggle').addEventListener('click', e => {
+  buildGrid();
+  buildBank();
+  const savedMode = restore();
+  setMode(savedMode);
+  if (confirmed.every(Boolean)) { solved = true; render(); }
+  if (solved) showCompletion();
+  restoring = false;
+  save();
+  try {
+    if (sessionStorage.getItem(SAVE_KEY + '-reset')) {
+      sessionStorage.removeItem(SAVE_KEY + '-reset');
+      window.scrollTo(0, 0);
+      slotEl(ORDER[0].id).focus({ preventScroll: true });
+    }
+  } catch (e) {}
+
+  $('mode-toggle').addEventListener('click', e => {
     const m = e.target.closest('[data-mode]')?.dataset.mode;
-    if (m) setMode(m);
+    if (m && m !== mode) { clearMsgs(); setMode(m); }
   });
-  document.getElementById('btn-undo').addEventListener('click', onUndo);
-  document.getElementById('btn-clear').addEventListener('click', onClear);
-  document.getElementById('btn-check').addEventListener('click', onCheck);
-  render();
+  $('btn-undo').addEventListener('click', onUndo);
+  $('btn-clear').addEventListener('click', onClear);
+  $('btn-check').addEventListener('click', onCheck);
+  // Escape cancels the current selection.
+  document.addEventListener('keydown', ev => {
+    if (ev.key !== 'Escape' || (!selRoom && !selSlot)) return;
+    cancelSelection();
+  });
+  let resetTimer = null;
+  $('btn-reset').addEventListener('click', () => {
+    const b = $('btn-reset');
+    if (!resetTimer) {
+      b.textContent = 'Press again to start over';
+      resetTimer = setTimeout(() => { b.textContent = 'Start over'; resetTimer = null; }, 4000);
+      return;
+    }
+    try { localStorage.removeItem(SAVE_KEY); sessionStorage.setItem(SAVE_KEY + '-reset', '1'); } catch (e) {}
+    restoring = true;   // don't re-save on the way out
+    try { history.scrollRestoration = 'manual'; } catch (e) {}
+    location.reload();
+  });
 
   T.track('wb_loaded', { puzzle: PUZZLE_NAME });
   </script>
