@@ -333,6 +333,7 @@
   //           heading and `column: <index>` so its words only fit that column. Bank words
   //           can be used in more than one box, so placing one never removes it from the bank.
   //  example: the printable's worked example; `shaded` lists [row, column] of its given boxes.
+  //           Optional `columns` gives the example its own headings (default: the puzzle's).
   const PUZZLE = {
     name: 'Triple Play 10072026',
     saveKey: 'rebel-triple-play-10072026',
@@ -358,8 +359,17 @@
         'Sofonisba Anguissola', 'The Game of Chess', 'The School of Athens', 'Titian', 'Tonfa', 'Venus of Urbino',
       ] },
     ],
-    // No example: the printable's page-1 example is a leftover from week 24 (podcasts)
-    // and doesn't match this puzzle, so the Example toggle is hidden this week.
+    // The constructor chose to reuse week 24's podcast example (2026-10-04), so the
+    // example has its own column headings.
+    example: {
+      columns: ['Podcast', 'Host', 'Previous Role'],
+      rows: [
+        ['Armchair Expert', 'Dax Shepard', 'Crosby Braverman, "Parenthood"'],
+        ['Office Ladies', 'Jenna Fischer', 'Pam Beesly, "The Office"'],
+      ],
+      shaded: [[0, 1], [1, 2]],
+      note: 'Shaded boxes were the ones printed for you; the rest is what you would have filled in.',
+    },
   };
   // ══ End of puzzle content ══
 
@@ -484,13 +494,14 @@
     Math.max(0, ...texts.flatMap(t => String(t).split(/\s+/)).filter(Boolean).map(w => textWidth(w, fs, font, weight, extra)));
 
   function buildGrid(host, spec) {
+    const cols = spec.columns || COLS;
     host.innerHTML = '';
-    host.style.setProperty('--cols', NC);
+    host.style.setProperty('--cols', cols.length);
     const head = document.createElement('div');
     head.className = 'tp-row tp-head';
     head.setAttribute('aria-hidden', 'true');
     head.appendChild(document.createElement('div'));
-    COLS.forEach(name => { const th = document.createElement('div'); th.className = 'tp-th'; th.textContent = name; head.appendChild(th); });
+    cols.forEach(name => { const th = document.createElement('div'); th.className = 'tp-th'; th.textContent = name; head.appendChild(th); });
     host.appendChild(head);
     const rowEls = [], cells = [];
     spec.rows.forEach((row, r) => {
@@ -508,7 +519,7 @@
         const lab = document.createElement('span');
         lab.className = 'clab';
         lab.setAttribute('aria-hidden', 'true');
-        lab.textContent = COLS[c];
+        lab.textContent = cols[c];
         el.prepend(lab);
         g.appendChild(el);
         return el;
@@ -528,13 +539,14 @@
   // if none does, stack each row's cells one per line.
   function layoutGrid(grid) {
     const { host, spec } = grid;
+    const cols = spec.columns || COLS, nc = cols.length;
     const W = host.clientWidth;
     if (!W) return;
-    const inner = (W - NUM_W - GAP * NC) / NC - CELL_PAD;
-    const headFits = longestWord(COLS.map(s => s.toUpperCase()), 12, SANS, 600, '.06em') <= inner + 4;
+    const inner = (W - NUM_W - GAP * nc) / nc - CELL_PAD;
+    const headFits = longestWord(cols.map(s => s.toUpperCase()), 12, SANS, 600, '.06em') <= inner + 4;
     let fs = 0;
     for (const f of [14, 13, MIN_FONT]) {
-      const ok = COLS.every((name, c) => {
+      const ok = cols.every((name, c) => {
         const { given, placed } = spec.cands(c);
         return longestWord(given, f, SERIF, 700) <= inner && longestWord(placed, f, SANS, 600) <= inner;
       });
@@ -594,14 +606,16 @@
     if (PUZZLE.example) {
       const ex = PUZZLE.example;
       const shaded = (r, c) => (ex.shaded || []).some(([a, b]) => a === r && b === c);
+      const exCols = ex.columns || COLS;
       const exView = buildGrid($('example-grid'), {
+        columns: exCols,
         rows: ex.rows,
         cands: c => ({ given: ex.rows.map(row => row[c]), placed: ex.rows.map(row => row[c]) }),
         makeCell: (r, c, v) => {
           const d = document.createElement('div');
           d.className = 'cell' + (shaded(r, c) ? ' given' : '');
           d.setAttribute('role', 'note');
-          d.setAttribute('aria-label', colName(c) + ': ' + v + (shaded(r, c) ? ' (given)' : ''));
+          d.setAttribute('aria-label', exCols[c] + ': ' + v + (shaded(r, c) ? ' (given)' : ''));
           const s = document.createElement('span'); s.className = 'ctxt'; s.textContent = v; d.appendChild(s);
           return d;
         },
