@@ -15,9 +15,9 @@
     p { white-space: pre-line; }
     fieldset { border: 1px solid #d6d3d1; border-radius: .5rem; background: #fff; margin: 0 0 .75rem; padding: .25rem .75rem .75rem; min-width: 0; }
     fieldset.blank { border-color: #9b2226; background: #fef2f2; }
-    legend { font-weight: 600; padding: 0 .25rem; }
+    legend { float: left; width: 100%; font-weight: 600; padding: .4rem 0; } /* float: inside the box, not on its border */
     legend span { display: block; font-weight: 400; color: #57534e; }
-    .opts { display: grid; grid-template-columns: repeat(6, 1fr); gap: .3rem; }
+    .opts { clear: both; display: grid; grid-template-columns: repeat(6, 1fr); gap: .3rem; }
     .opts label { position: relative; display: flex; align-items: center; justify-content: center; min-height: 44px; border: 1px solid #78716c; border-radius: .4rem; cursor: pointer; font-weight: 600; }
     .opts input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
     .opts label:has(:checked) { background: #1e3a5f; border-color: #1e3a5f; color: #fff; }
