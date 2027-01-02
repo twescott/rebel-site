@@ -64,6 +64,9 @@
       transition: border-color .25s, background .25s;
     }
     .group-card.solved { border-color: #86efac; background: #f0fdf4; }
+    /* A line inside a group card: what was wrong with its last Hard check */
+    .group-msg { font-size: .85rem; font-weight: 500; color: #b91c1c; margin-top: .5rem; }
+    .group-msg:empty { display: none; }
 
     /* ── Difficulty badges ─────────────────────────────────────────────── */
     .diff-badge {
@@ -111,7 +114,7 @@
       padding: 9px 18px; border-radius: 8px;
       font-size: .85rem; font-weight: 500;
       opacity: 0; transition: opacity .2s; z-index: 300;
-      pointer-events: none; white-space: nowrap;
+      pointer-events: none; width: max-content; max-width: calc(100vw - 16px); text-align: center;
     }
     #toast.show { opacity: 1; }
 
@@ -178,7 +181,7 @@
     <div id="groups-container" class="space-y-3"></div>
 
     <!-- Completion (hidden until all solved) -->
-    <div id="completion" class="hidden"></div>
+    <div id="completion" class="hidden" tabindex="-1"></div>
 
   </main>
 
@@ -303,6 +306,7 @@
   const hardSel       = new Array(GROUPS.length).fill(null); // word selected per group
   const slotAssign    = new Array(QUOTE_WORDS.length).fill(null); // {word,fromGroupIdx} per slot
   let   selPoolGIdx   = null; // which pool chip is currently highlighted
+  let   completed     = false;
 
   // ── Helpers ────────────────────────────────────────────────────────────────
   function shuffle(arr) {
@@ -321,6 +325,10 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('show'), ms);
   }
+
+  // Stays in the group's card until that group is picked again or solved, or the mode changes.
+  const MISPLACED = 'Right word, wrong spot in the quote — try again';
+  function setGroupMsg(gIdx, text) { document.getElementById('msg-' + gIdx).textContent = text; }
 
   function wrongFlash(el) {
     el.classList.add('wrong-flash');
@@ -361,7 +369,7 @@
     }
     const cb = document.getElementById('hard-check-btn');
     if (cb) {
-      cb.classList.toggle('hidden', mode !== 'hard');
+      cb.classList.toggle('hidden', mode !== 'hard' || completed);
       if (mode === 'hard') updateCheckBtn();
     }
   }
@@ -369,6 +377,7 @@
   function setMode(m) {
     if (m === mode) return;
     mode = m;
+    GROUPS.forEach((_, i) => setGroupMsg(i, ''));
     GROUPS.forEach((_, i) => {
       if (solved[i]) return;
       hardSel[i] = null;
@@ -580,6 +589,12 @@
 
       card.appendChild(btnWrap);
 
+      const msg = document.createElement('p');
+      msg.className = 'group-msg';
+      msg.id = 'msg-' + gIdx;
+      msg.setAttribute('role', 'status');
+      card.appendChild(msg);
+
       const reveal = document.createElement('div');
       reveal.id = 'reveal-' + gIdx;
       reveal.className = 'hidden mt-3 pt-3 border-t border-green-200 text-sm text-green-700';
@@ -631,6 +646,7 @@
   function handleClickHard(gIdx, word) {
     if (solved[gIdx]) return;
 
+    setGroupMsg(gIdx, '');
     // Changing selection: clear old word's slot assignment
     if (hardSel[gIdx] && hardSel[gIdx] !== word) {
       const prevSlotI = slotAssign.findIndex(a => a?.fromGroupIdx === gIdx);
@@ -651,7 +667,7 @@
   }
 
   function doHardCheck() {
-    let anyWrong = false;
+    let anyWrong = false, anyNotContrary = false;
 
     GROUPS.forEach((g, gIdx) => {
       if (solved[gIdx]) return;
@@ -676,6 +692,9 @@
           ? [...document.querySelectorAll('#btns-' + gIdx + ' .word-btn')].find(b => b.dataset.word === selWord)
           : null;
         if (wrongBtn) wrongFlash(wrongBtn);
+        const misplaced = selWord === g.contrary;
+        if (!misplaced) anyNotContrary = true;
+        setGroupMsg(gIdx, misplaced ? MISPLACED : 'Not the contrary word — try again');
 
         hardSel[gIdx] = null;
         const placedI = slotAssign.findIndex(a => a?.fromGroupIdx === gIdx);
@@ -688,7 +707,7 @@
       }
     });
 
-    if (anyWrong) showToast('Some selections were wrong — try again');
+    if (anyWrong) showToast(anyNotContrary ? 'Some selections were wrong — try again' : MISPLACED);
     renderPool();
     updateCheckBtn();
   }
@@ -697,6 +716,7 @@
   function solveGroup(gIdx) {
     solved[gIdx] = true;
     solvedCount++;
+    setGroupMsg(gIdx, '');
 
     const card = document.getElementById('card-' + gIdx);
     const btns = document.querySelectorAll('#btns-' + gIdx + ' .word-btn');
@@ -719,11 +739,18 @@
     const praise = { easy: 'Nice!', medium: 'Well done!', hard: 'Impressive!' };
     showToast(praise[g.difficulty] || 'Correct!');
 
-    if (solvedCount === GROUPS.length) setTimeout(showCompletion, 700);
+    if (solvedCount === GROUPS.length) {
+      // Nothing left to check: hide Check Answers now.
+      completed = true;
+      const cb = document.getElementById('hard-check-btn');
+      const hadFocus = document.activeElement === cb;
+      cb.classList.add('hidden');
+      setTimeout(() => showCompletion(hadFocus), 700);
+    }
   }
 
   // ── Completion ─────────────────────────────────────────────────────────────
-  function showCompletion() {
+  function showCompletion(moveFocus) {
     T.track('qc_complete', {
       puzzle: 'Quote Contrary 04012026',
       seconds: Math.round((Date.now() - _qcT0) / 1000),
@@ -742,6 +769,7 @@
         '<p class="text-lg font-semibold mb-1">\uD83C\uDF89 Puzzle complete!<\/p>' +
         '<p class="text-sky-100 text-sm">Like this puzzle? Come play at Trivia Night!<\/p>' +
       '<\/div>';
+    if (moveFocus) comp.focus({ preventScroll: true });
   }
 
   // ── Init ───────────────────────────────────────────────────────────────────

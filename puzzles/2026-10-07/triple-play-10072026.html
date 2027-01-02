@@ -121,6 +121,9 @@
     /* ── Messages: shown in place, next to the part of the puzzle they're about ── */
     .msg { font-size: .85rem; font-weight: 500; color: #374151; }
     .msg.on { min-height: 1.3rem; margin-top: .5rem; }
+    #check-msg.on { margin: 0 0 .5rem; }
+    /* Stays under the nav while the grid scrolls, so the result is on screen wherever the next box is */
+    #check-msg:not(:empty) { position: sticky; top: var(--nav-h, 56px); z-index: 10; background: #fff; padding-top: .25rem; padding-bottom: .25rem; }
     .msg.bad { color: #b91c1c; }
     .msg.good { color: #15803d; }
     /* The "now filling" bar and its feedback stay in view (below the nav) anywhere in the bank. */
@@ -203,6 +206,8 @@
 
     <!-- Grid (nearly edge to edge on phones so three columns fit at 360px) -->
     <div id="grid-card" class="-mx-4 sm:mx-0 bg-white border-y sm:border border-gray-200 sm:rounded-xl px-1 sm:px-3 py-3 shadow-sm">
+      <!-- Hard mode: the result of the last Check (Check scrolls here) -->
+      <p id="check-msg" class="msg text-center px-3" aria-hidden="true"></p>
       <div id="grid" class="tp" role="group" aria-label="Puzzle grid"></div>
       <p id="grid-msg" class="msg text-center px-3" aria-hidden="true"></p>
     </div>
@@ -227,7 +232,6 @@
 
     <div id="hard-controls" class="hidden">
       <button id="btn-check" class="w-full min-h-[44px] py-2.5 rounded-xl bg-[#1e3a5f] text-white text-sm font-semibold hover:bg-[#162d4a]">Check</button>
-      <p id="check-msg" class="msg text-center" aria-hidden="true"></p>
     </div>
 
     <!-- Completion (hidden until solved) -->
@@ -458,7 +462,8 @@
 
   // ── Messages: written into a line inside the section they're about (never over the puzzle).
   const msgTimers = new Map();
-  function showMsg(msg, where, kind) {
+  // keep: leave it up until the next move instead of clearing it after 3.5 seconds.
+  function showMsg(msg, where, kind, keep) {
     const el = $(where);
     el.textContent = msg;
     el.classList.add('on');
@@ -466,7 +471,7 @@
     el.classList.toggle('bad', kind === 'bad');
     $('sr-status').textContent = msg;
     clearTimeout(msgTimers.get(el));
-    msgTimers.set(el, setTimeout(() => { el.textContent = ''; }, 3500));
+    if (!keep) msgTimers.set(el, setTimeout(() => { el.textContent = ''; }, 3500));
   }
   function clearMsg(where) {
     const el = $(where);
@@ -869,10 +874,10 @@
     render(); save();
     const allRight = solved.filter(Boolean).length;
     const open = N - allRight;
-    if (!right && !bad.length) showMsg('Fill a box first, then check', 'check-msg');
-    else if (!bad.length)      showMsg(open ? allRight + ' right so far — ' + open + ' to go' : 'All right!', 'check-msg', 'good');
-    else                       showMsg(allRight + ' right — ' + bad.length + ' marked in red', 'check-msg', 'bad');
-    if (maybeComplete()) return;
+    if (!right && !bad.length) showMsg('Fill a box first, then check', 'check-msg', '', true);
+    else if (!bad.length)      showMsg(open ? allRight + ' right so far — ' + open + ' to go' : 'All right!', 'check-msg', 'good', open > 0);
+    else                       showMsg(allRight + ' right — ' + bad.length + ' marked in red', 'check-msg', 'bad', true);
+    if (maybeComplete()) { clearMsg('check-msg'); return; }
     if (bad.length || open) {
       const target = bad.length ? bad[0] : nextOpen(-1, 1);
       $('grid-card').scrollIntoView({ behavior: 'smooth', block: 'start' });

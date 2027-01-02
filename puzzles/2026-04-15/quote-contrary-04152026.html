@@ -69,6 +69,9 @@
       transition: border-color .25s, background .25s;
     }
     .group-card.solved { border-color: #86efac; background: #f0fdf4; }
+    /* A line inside a group card: what was wrong with its last Hard check */
+    .group-msg { font-size: .85rem; font-weight: 500; color: #b91c1c; margin-top: .5rem; }
+    .group-msg:empty { display: none; }
 
     /* ── Difficulty badges ─────────────────────────────────────────────── */
     .diff-badge {
@@ -116,6 +119,9 @@
     .q-word.given    { color: #6b7280; }
     .q-word.blank    { color: transparent; background: #e2e8f0; border-radius: 4px; padding: 0 3px; animation: pulse 2s ease-in-out infinite; }
     .q-word.revealed { color: #1e3a5f; animation: popIn .35s cubic-bezier(.17,.67,.35,1.3) both; }
+    .q-pair { display: inline-flex; align-items: flex-end; white-space: nowrap; }
+    .q-pair .q-punct { margin-left: -2px; }
+    .q-pair .q-punct .q-word { min-width: 0; }
     .q-underline { height: 2px; width: 100%; min-width: 1ch; border-radius: 1px; }
     .q-underline.given    { background: #d1d5db; }
     .q-underline.blank    { background: #94a3b8; }
@@ -128,7 +134,7 @@
       padding: 9px 18px; border-radius: 8px;
       font-size: .85rem; font-weight: 500;
       opacity: 0; transition: opacity .2s; z-index: 300;
-      pointer-events: none; white-space: nowrap;
+      pointer-events: none; width: max-content; max-width: calc(100vw - 16px); text-align: center;
     }
     #toast.show { opacity: 1; }
 
@@ -295,7 +301,7 @@
     { word: 'SAID',                given: true  },
     { word: 'TO',                  given: true  },
     { word: 'BE',                  given: true  },
-    { word: atob('Q0VSVEFJTg=='),  given: false, groupIdx: 2 }, // CERTAIN
+    { word: atob('Q0VSVEFJTg=='),  given: false, groupIdx: 2, punct: ',' }, // CERTAIN
     { word: 'EXCEPT',              given: true  },
     { word: atob('REVBVEg='),      given: false, groupIdx: 4 }, // DEATH
     { word: 'AND',                 given: true  },
@@ -353,6 +359,10 @@
     toastTimer = setTimeout(() => el.classList.remove('show'), ms);
   }
 
+  // Stays in the group's card until that group is picked again or solved, or the mode changes.
+  const MISPLACED = 'Right word, wrong spot in the quote — try again';
+  function setGroupMsg(gIdx, text) { document.getElementById('msg-' + gIdx).textContent = text; }
+
   function wrongFlash(el) {
     el.classList.add('wrong-flash');
     setTimeout(() => el.classList.remove('wrong-flash'), 500);
@@ -400,6 +410,7 @@
   function setMode(m) {
     if (m === mode) return;
     mode = m;
+    GROUPS.forEach((_, i) => setGroupMsg(i, ''));
     // Hard picks and placements are kept while in Easy and come back on return to Hard.
     GROUPS.forEach((_, i) => renderGroupSel(i));
     selPoolGIdx = null;
@@ -432,7 +443,20 @@
       slot.appendChild(word);
       slot.appendChild(line);
       if (!entry.given) slot.addEventListener('click', ev => handleSlotClick(i, ev.detail === 0));
-      container.appendChild(slot);
+      if (entry.punct) {
+        // Punctuation after a blank stays with it (the completed quote's "CERTAIN,").
+        const pair = document.createElement('span');
+        pair.className = 'q-pair';
+        const p = document.createElement('span');
+        p.className = 'q-slot q-punct';
+        p.setAttribute('aria-hidden', 'true');
+        p.innerHTML = '<span class="q-word given">' + entry.punct + '<\/span><span class="q-underline" style="display:block;background:transparent"><\/span>';
+        pair.appendChild(slot);
+        pair.appendChild(p);
+        container.appendChild(pair);
+      } else {
+        container.appendChild(slot);
+      }
     });
     QUOTE_WORDS.forEach((entry, i) => { if (!entry.given) resetSlotBlank(i); });
   }
@@ -636,6 +660,12 @@
 
       card.appendChild(btnWrap);
 
+      const msg = document.createElement('p');
+      msg.className = 'group-msg';
+      msg.id = 'msg-' + gIdx;
+      msg.setAttribute('role', 'status');
+      card.appendChild(msg);
+
       const reveal = document.createElement('div');
       reveal.id = 'reveal-' + gIdx;
       reveal.className = 'hidden mt-3 pt-3 border-t border-green-200 text-sm text-green-700';
@@ -687,6 +717,7 @@
   function handleClickHard(gIdx, word, viaKeyboard) {
     if (solved[gIdx]) return;
 
+    setGroupMsg(gIdx, '');
     // Changing selection: clear old word's slot assignment
     if (hardSel[gIdx] && hardSel[gIdx] !== word) {
       const prevSlotI = slotAssign.findIndex(a => a?.fromGroupIdx === gIdx);
@@ -721,7 +752,7 @@
   }
 
   function doHardCheck() {
-    let anyWrong = false;
+    let anyWrong = false, anyNotContrary = false;
 
     GROUPS.forEach((g, gIdx) => {
       if (solved[gIdx]) return;
@@ -746,6 +777,9 @@
           ? [...document.querySelectorAll('#btns-' + gIdx + ' .word-btn')].find(b => b.dataset.word === selWord)
           : null;
         if (wrongBtn) wrongFlash(wrongBtn);
+        const misplaced = selWord === g.contrary;
+        if (!misplaced) anyNotContrary = true;
+        setGroupMsg(gIdx, misplaced ? MISPLACED : 'Not the contrary word — try again');
 
         hardSel[gIdx] = null;
         const placedI = slotAssign.findIndex(a => a?.fromGroupIdx === gIdx);
@@ -758,7 +792,7 @@
       }
     });
 
-    if (anyWrong) showToast('Some selections were wrong — try again');
+    if (anyWrong) showToast(anyNotContrary ? 'Some selections were wrong — try again' : MISPLACED);
     renderPool();
     updateCheckBtn();
     // Keyboard: Check Answers is now disabled, so go to the first group to fix.
@@ -772,6 +806,7 @@
   function solveGroup(gIdx) {
     solved[gIdx] = true;
     solvedCount++;
+    setGroupMsg(gIdx, '');
     hardSel[gIdx] = null;
     if (selPoolGIdx === gIdx) selPoolGIdx = null;
     // A Hard pick kept from before an Easy solve no longer holds a blank.

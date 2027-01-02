@@ -441,6 +441,8 @@
                    YELLOW: 'YEL|LOW', INDIGO: 'IN|DI|GO', SPRING: 'SPRING', MONEY: 'MON|EY',
                    WATCH: 'WATCH', GREEN: 'GREEN', LEVER: 'LEV|ER', ROTOR: 'RO|TOR' };
   const softHyphenate = w => w.split(' ').map(x => (BREAKS[x] || x).replace(/\|/g, '­')).join(' ');
+  // Measure the text itself (sub-pixel), so a word can't overflow by a fraction of a pixel and be clipped.
+  const overflows = l => { const r = document.createRange(); r.selectNodeContents(l); return r.getBoundingClientRect().width > l.clientWidth - 0.5; };
   function fitTiles() {
     const base = window.innerWidth >= 480 ? 15 : Math.max(MIN_FONT, Math.min(15, window.innerWidth * 0.036));
     document.querySelectorAll('#grid .lbl').forEach(l => {
@@ -448,8 +450,8 @@
       l.textContent = w;
       let s = base;
       l.style.fontSize = s + 'px';
-      while (l.scrollWidth > l.clientWidth + 0.5 && s > MIN_FONT) { s = Math.max(MIN_FONT, s - 0.5); l.style.fontSize = s + 'px'; }
-      if (l.scrollWidth > l.clientWidth + 0.5) l.textContent = softHyphenate(w);
+      while (overflows(l) && s > MIN_FONT) { s = Math.max(MIN_FONT, s - 0.5); l.style.fontSize = s + 'px'; }
+      if (overflows(l)) l.textContent = softHyphenate(w);
     });
   }
 
